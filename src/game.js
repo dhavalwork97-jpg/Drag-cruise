@@ -24,6 +24,7 @@ import {createResults} from './drag/results.js';
 import {createGridVisuals} from './kit/race-grid.js';
 import {createFrameClock,readSetting,writeSetting} from './kit/lifecycle.js';
 import {createPaintManager} from './kit/garage.js';
+import {createBoostCamera} from './kit/boost-camera.js';
 
 const $=id=>document.getElementById(id),LEN=1500,DRAG_LEN=1000,HALF=7,rnd=(a,b)=>a+Math.random()*(b-a);
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
@@ -204,6 +205,7 @@ await loadStage('Preparing vehicles…');
 const car=new THREE.Group(),body=buildCar({paint,glass,black:std(0x050505),chrome:std(0xcccccc,{metalness:1,roughness:.18}),rubber:std(0x0e0e0e,{roughness:.92}),rim:std(0x8e9298,{metalness:1,roughness:.3}),lampFront:lamp(0xbbbbbb,0xfff0d0,.6),lampRear:rear},{fine:1.3});
 body.rotation.y=Math.PI;car.add(body);scene.add(car);
 const feedback=createFeedback(scene,car);
+const boostCamera=createBoostCamera();
 const neonLights=[0x00cfff,0xff1689].map(color=>{
   const light=new THREE.PointLight(color,0,22,2);scene.add(light);return light;
 });
@@ -485,6 +487,7 @@ const trafficHit=(dist,x)=>trafficManager.occupied(dist,x);
 const trafficAhead=(dist,x,speed)=>trafficManager.ahead(dist,x,speed);
 const telemetry={previousDistance:0,distance:0,x:0,speed:0,nos:100,shift:null};
 function openMenu() {
+  boostCamera.reset();
   racing=false;started=false;raceState='WAITING';d=off=v=t=previousSpeed=0;
   greenLeft=0;
   paused=false;document.body.classList.remove('playing','paused');
@@ -537,6 +540,7 @@ function shiftUp() {
 }
 
 $('go').onclick=()=>{
+  boostCamera.reset();
   sound();
   d=0;off=0;v=0;t=0;
   previousSpeed=0;impact=shiftPulse=0;
@@ -807,6 +811,7 @@ function loop(now){
   }
 
   // Camera positioning
+  const boostView=boostCamera.update(dt,nosActive && started);
   if (!started) {
     const a = Math.sin(clock * .15) * .9 + .5;
     cam.position.set(x + Math.sin(a) * 10, 2.2, -d + Math.cos(a) * 10);
@@ -814,13 +819,13 @@ function loop(now){
     cam.fov = 45;
   } else {
     // Tighter, lower drag camera angle with NOS FOV warp
-    const nosFovBoost = nosActive ? 12 : 0;
     const baseCamY = gameMode === 'drag' ? 4.2 : 5;
     const baseCamZ = gameMode === 'drag' ? 9.2 : 10;
-    const vibration=(nosActive?.014:Math.max(0,acceleration)*.00035)+impact*.12;
-    cam.position.set(curve(d - 9) + off * .8 + Math.sin(clock * 19)*vibration, baseCamY+Math.sin(clock*27)*vibration*.5, -d + baseCamZ);
-    cam.lookAt(curve(d + 8) + off * .6, 1, -d - 8);
-    cam.fov = 65 + (v / 65) * 12 + nosFovBoost;
+    const vibration=boostView*.014+Math.max(0,acceleration)*.00035+impact*.12;
+    cam.position.set(curve(d - 9 - boostView*2) + off * .8 + Math.sin(clock * 19)*vibration,
+      baseCamY-boostView*.55+Math.sin(clock*27)*vibration*.5, -d + baseCamZ+boostView*2.4);
+    cam.lookAt(curve(d + 8+boostView*4) + off * .6, 1, -d - 8-boostView*4);
+    cam.fov = 65 + (v / 65) * 12 + boostView*10;
   }
   cam.updateProjectionMatrix();
 

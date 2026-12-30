@@ -11,6 +11,21 @@ export function createScenery(scene, curve, length) {
   const box = new THREE.BoxGeometry(1,1,1);
   instancesGround(neon,0x242833);
   instancesGround(desert,0xa66c43);
+  // The sky writes no depth, so the existing atmospheric pass treats it as sky.
+  const nightSky=new THREE.Mesh(new THREE.SphereGeometry(1350,32,16),new THREE.ShaderMaterial({
+    side:THREE.BackSide,depthWrite:false,
+    vertexShader:`varying vec3 dir;
+      void main(){dir=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec3 dir;
+      void main(){float h=normalize(dir).y;
+        vec3 horizon=vec3(.035,.045,.105);
+        vec3 zenith=vec3(.003,.006,.025);
+        vec3 color=mix(horizon,zenith,smoothstep(.0,.62,h));
+        color+=vec3(.035,.006,.028)*exp(-abs(h-.035)*15.);
+        gl_FragColor=vec4(color,1.);
+      }`
+  }));
+  nightSky.position.z=-length/2;nightSky.renderOrder=-10;neon.add(nightSky);
   function instancesGround(parent,color) {
     const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,length+600),standard(color));
     ground.rotation.x=-Math.PI/2; ground.position.set(0,-.09,-length/2);
@@ -38,6 +53,7 @@ export function createScenery(scene, curve, length) {
   windows.colorSpace=THREE.SRGBColorSpace; windows.wrapS=windows.wrapT=THREE.RepeatWrapping;
   windows.magFilter=THREE.LinearFilter; windows.minFilter=THREE.LinearMipMapLinearFilter;
   windows.generateMipmaps=true; windows.needsUpdate=true;
+  windows.repeat.set(1.5,3);
   const buildings=[], crowns=[], cyan=[], pink=[], poles=[], lamps=[], beams=[];
   for(let d=-45;d<length+200;d+=16) {
     for(const side of [-1,1]) for(let row=0;row<3;row++) {
@@ -46,6 +62,12 @@ export function createScenery(scene, curve, length) {
       buildings.push([x,h/2-1,z,w,h,depth]);
       crowns.push([x,h-.3,z,w*.75,1.5,depth*.75]);
       (random()<.5?cyan:pink).push([x,h+.55,z,w*.7,.18,depth*.7]);
+      if(row===0) {
+        const strips=random()<.5?cyan:pink;
+        // Narrow facade lighting breaks up the repeating office windows.
+        strips.push([x-w*.44,h*.48,z+depth/2+.07,.12,h*.88,.12]);
+        if(random()<.6) strips.push([x,h*.72,z+depth/2+.08,w*.86,.10,.12]);
+      }
     }
     for(const side of [-1,1]) {
       const x=curve(d)+side*8.4;
@@ -61,6 +83,8 @@ export function createScenery(scene, curve, length) {
     const x=curve(d);
     beams.push([x-8.6,3.8,-d,1,7.6,8.3],[x+8.6,3.8,-d,1,7.6,8.3],[x,7.8,-d,18, .65,8.3]);
     cyan.push([x-7.95,6.7,-d,.13,.12,6],[x+7.95,6.7,-d,.13,.12,6]);
+    pink.push([x,7.40,-d,11,.08,.22]);
+    cyan.push([x,7.38,-d-3,5,.07,.16]);
   }
   instances(neon,box,standard(0x242b3a),beams);
   instances(neon,box,standard(0x333944),poles);
@@ -85,6 +109,32 @@ export function createScenery(scene, curve, length) {
     sign.position.set(x,6.25,-d+.15); neon.add(sign);
   }
   instances(neon,box,standard(0x343848),gantry);
+  // Roadside advertising uses a small set of shared, instanced sign faces.
+  const adverts=[
+    ['NEON DISTRICT','CITY  /  04','#53efff'],
+    ['MIDNIGHT','EXPRESS  /  09','#ff4da9'],
+    ['AQUA LOOP','EAST BAY  /  12','#65aaff']
+  ];
+  const adPositions=adverts.map(()=>[]),adPosts=[];
+  for(let d=55,n=0;d<length;d+=62,n++) {
+    const side=n%2?1:-1,x=curve(d)+side*12.6,z=-d;
+    adPositions[n%adverts.length].push([x,3.9,z,1,1,1,-side*.27]);
+    adPosts.push([x,1.7,z,.16,3.4,.16]);
+  }
+  instances(neon,box,standard(0x252c3b),adPosts);
+  const face=new THREE.PlaneGeometry(4.3,1.65);
+  adverts.forEach(([title,sub,color],i)=>{
+    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=192;
+    const g=canvas.getContext('2d');
+    g.fillStyle='#0a1326';g.fillRect(0,0,512,192);
+    g.strokeStyle=color;g.lineWidth=5;g.strokeRect(5,5,502,182);
+    g.fillStyle=color;g.fillRect(20,24,7,144);
+    g.font='bold 43px sans-serif';g.fillText(title,42,84);
+    g.font='bold 24px sans-serif';g.fillText(sub,44,137);
+    const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
+    instances(neon,face,standard(0xffffff,{map:tex,emissive:0xffffff,emissiveMap:tex,
+      emissiveIntensity:1.5,side:THREE.DoubleSide}),adPositions[i]);
+  });
   // Layered, tapered sandstone mesas and roadside outcrops.
   const mesaGeo=new THREE.CylinderGeometry(.66,1,1,9,4);
   const pos=mesaGeo.attributes.position;
