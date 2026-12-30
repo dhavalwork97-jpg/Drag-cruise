@@ -1,0 +1,6 @@
+{
+  "name": "coast-run",
+  "private": true,
+  "scripts": { "build": "python3 build.py" },
+  "devDependencies": { "esbuild": "^0.25.0", "three": "0.185.0" }
+}
