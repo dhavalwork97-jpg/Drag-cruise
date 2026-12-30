@@ -11,6 +11,7 @@ export function createLaneController() {
     xOffset: 0,
     prevX: 0,
     roll: 0,
+    yaw: 0,
     justShifted: false,
 
     moveLeft() {
@@ -35,18 +36,28 @@ export function createLaneController() {
       this.xOffset = 0;
       this.prevX = 0;
       this.roll = 0;
+      this.yaw = 0;
       this.justShifted = false;
     },
 
     update(dt) {
+      const safeDt = Math.max(dt || 0.016, 0.001);
       this.prevX = this.xOffset;
       // Frame-rate independent exponential interpolation
-      const factor = 1 - Math.exp(-dt * 10.0);
+      const factor = 1 - Math.exp(-safeDt * 8.0);
       this.xOffset += (this.targetX - this.xOffset) * factor;
 
-      // Calculate instantaneous lateral velocity and dynamic chassis roll
-      const lateralVel = (this.xOffset - this.prevX) / (dt || 0.016);
-      this.roll = -lateralVel * 0.045; // Lean into lane changes
+      // Calculate instantaneous lateral velocity
+      const lateralVel = (this.xOffset - this.prevX) / safeDt;
+
+      // Subtle, realistic suspension body roll (clamped to ~3.1 deg / 0.055 rad)
+      const targetRoll = Math.max(-0.055, Math.min(0.055, -lateralVel * 0.004));
+      const tiltFactor = 1 - Math.exp(-safeDt * 12.0);
+      this.roll += (targetRoll - this.roll) * tiltFactor;
+
+      // Subtle nose yaw into the lane change (clamped to ~8 deg / 0.14 rad)
+      const targetYaw = Math.max(-0.14, Math.min(0.14, -lateralVel * 0.009));
+      this.yaw += (targetYaw - this.yaw) * tiltFactor;
     }
   };
 }

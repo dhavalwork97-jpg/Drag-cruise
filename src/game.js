@@ -562,7 +562,7 @@ function loop(now){
   const x = curve(d) + off;
   const shake = Math.sin(clock * 47) * v * 0.00012;
   car.position.set(x, shake, -d);
-  car.rotation.y = -Math.atan((curve(d + 2) - curve(d)) / 2) - (gameMode === 'drag' ? lanes.roll * 0.4 : (keys.ArrowRight ? 1 : keys.ArrowLeft ? -1 : 0) * 0.1);
+  car.rotation.y = -Math.atan((curve(d + 2) - curve(d)) / 2) + (gameMode === 'drag' ? lanes.yaw : -(keys.ArrowRight ? 1 : keys.ArrowLeft ? -1 : 0) * 0.1);
   active.obj.rotation.set(-pitch, Math.PI, lean, 'YXZ');
   active.wheels.forEach(w => w.rotation.x += v * dt / active.radius);
   active.tails.forEach((m, i) => m.emissiveIntensity = active.glow[i] * (keys.ArrowDown ? 2.2 : 1));

@@ -45,4 +45,20 @@ test('update smoothly interpolates xOffset toward targetX with roll tilt', () =>
   for (let i = 0; i < 50; i++) lanes.update(0.05);
   assert.ok(Math.abs(lanes.xOffset - 3.5) < 0.01, 'xOffset should reach target');
   assert.ok(Math.abs(lanes.roll) < 0.01, 'roll should settle back to 0');
+  assert.ok(Math.abs(lanes.yaw) < 0.01, 'yaw should settle back to 0');
+});
+
+test('roll and yaw stay clamped to subtle realistic angles during rapid double lane switch', () => {
+  const lanes = createLaneController();
+  lanes.moveLeft(); // 1 -> 0
+  for (let i = 0; i < 20; i++) lanes.update(0.016);
+
+  // Double jump 0 -> 2
+  lanes.moveRight();
+  lanes.moveRight();
+  for (let i = 0; i < 30; i++) {
+    lanes.update(0.016);
+    assert.ok(Math.abs(lanes.roll) <= 0.056, `roll too large: ${lanes.roll}`);
+    assert.ok(Math.abs(lanes.yaw) <= 0.141, `yaw too large: ${lanes.yaw}`);
+  }
 });
