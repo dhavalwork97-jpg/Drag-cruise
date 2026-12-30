@@ -1,158 +1,111 @@
-/**
- * Civilian Traffic Hazards and Collision Subsystem for NFSU2 Drag Mode
- */
+import {LANE_OFFSETS} from './lanes.js';
+import {FINISH,sweptOverlap} from './race-manager.js';
 
-import { LANE_OFFSETS } from './lanes.js';
-import { sweptOverlap } from './race-manager.js';
-
-export function createTrafficManager(THREE = null, scene = null, offsets=LANE_OFFSETS) {
-  const manager = {
-    vehicles: [],
-    meshes: [],
-    isTotaled: false,
-
-    init(trackLength = 1000) {
-      this.isTotaled = false;
-      // Fixed layout designed to force thrilling lane transitions:
-      // e.g. at 240m (lane 0), 380m (lane 1), 540m (lane 2), 690m (lane 0), 820m (lane 1), 910m (lane 2)
-      const layout = [
-        { lane: 0, d: 230, speed: 15.0, color: 0x334466 }, // Navy Sedan
-        { lane: 1, d: 380, speed: 16.2, color: 0x888877 }, // Silver Hatchback
-        { lane: 2, d: 530, speed: 14.8, color: 0x225533 }, // Forest Green Wagon
-        { lane: 0, d: 680, speed: 15.5, color: 0x996633 }, // Bronze Coupe
-        { lane: 1, d: 810, speed: 16.0, color: 0x444444 }, // Slate Gray Sedan
-        { lane: 2, d: 910, speed: 15.0, color: 0x883322 }  // Maroon Wagon
-      ];
-
-      this.vehicles = layout.map((item,i) => ({
-        lane: offsets.length===4 ? [1,2,3,0,2,1][i] : item.lane,
-        d: item.d,
-        prevD:item.d,
-        initD: item.d,
-        speed: item.speed,
-        color: item.color
-      }));
-
-      // If Three.js and scene are present, build 3D vehicle models
-      if (THREE && scene && this.meshes.length === 0) {
-        this.buildMeshes(THREE, scene);
+export function createTrafficManager(THREE=null,scene=null,offsets=LANE_OFFSETS) {
+  const manager={
+    vehicles:[],meshes:[],fleet:null,isTotaled:false,
+    init(trackLength=FINISH) {
+      this.isTotaled=false;
+      const colors=[0x334466,0x888877,0x225533,0x996633,0x444444,0x883322,0x527987,0x704f83];
+      const lanes=offsets.length===4?[1,3,0,2,1,0,3,2]:[0,2,1,0,1,2];
+      this.vehicles=[];
+      // Stagger traffic so adjacent lanes remain available for passing.
+      for(let d=180,i=0;d<trackLength-65;i++,d+=96+(i%4)*9) {
+        this.vehicles.push({lane:lanes[i%lanes.length],d,prevD:d,initD:d,
+          speed:14+(i*7%11)*.8,color:colors[i%colors.length]});
+      }
+      if(THREE && scene) {
+        if(this.fleet) this.dispose();
+        this.buildMeshes(THREE,scene);
       }
     },
-
-    buildMeshes(THREE, scene) {
-      const bodyMat = col => new THREE.MeshStandardMaterial({ color: col, roughness: 0.4, metalness: 0.3 });
-      const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x111111, roughness: 0.1, metalness: 0.5 });
-      const tailMat = new THREE.MeshStandardMaterial({ color: 0x660000, emissive: 0xff1100, emissiveIntensity: 1.5 });
-      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.9 });
-
-      for (const v of this.vehicles) {
-        const group = new THREE.Group();
-
-        // Main vehicle body
-        const bodyGeo = new THREE.BoxGeometry(1.85, 0.65, 3.65+(v.color%3)*.18);
-        const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat(v.color));
-        bodyMesh.position.y = 0.6;
-        bodyMesh.castShadow = true;
-        group.add(bodyMesh);
-
-        // Cabin / Roof
-        const cabinGeo = new THREE.BoxGeometry(1.5, 0.55, 1.65+(v.color%5)*.15);
-        const cabinMesh = new THREE.Mesh(cabinGeo, glassMat);
-        cabinMesh.position.set(0, 1.15, -0.2);
-        cabinMesh.castShadow = true;
-        group.add(cabinMesh);
-        const roof=new THREE.Mesh(new THREE.BoxGeometry(1.49,.08,1.65+(v.color%5)*.15),bodyMat(v.color));
-        roof.position.set(0,1.44,-.2);group.add(roof);
+    buildMeshes(T,worldScene) {
+      const parts=[],box=new T.BoxGeometry(1,1,1);
+      const wheel=new T.CylinderGeometry(.32,.32,.22,12).rotateZ(Math.PI/2);
+      const paint=new T.MeshStandardMaterial({color:0xffffff,roughness:.4,metalness:.3});
+      const glass=new T.MeshStandardMaterial({color:0x17232c,roughness:.15,metalness:.45});
+      const rubber=new T.MeshStandardMaterial({color:0x1a1a1a,roughness:.9});
+      const tail=new T.MeshStandardMaterial({color:0x660000,emissive:0xff1100,emissiveIntensity:1.5});
+      const body=[],cabins=[],wheels=[],tails=[];
+      this.vehicles.forEach((v,i)=>{
+        const length=3.65+(v.color%3)*.18, roof=1.65+(v.color%5)*.15;
+        body.push([i,0,.6,0,1.85,.65,length],[i,0,1.44,-.2,1.49,.08,roof]);
+        cabins.push([i,0,1.15,-.2,1.5,.55,roof]);
         for(const s of [-1,1]) {
-          const mirror=new THREE.Mesh(new THREE.BoxGeometry(.18,.12,.22),bodyMat(v.color));
-          mirror.position.set(s*.96,1,-.65);group.add(mirror);
+          body.push([i,s*.96,1,-.65,.18,.12,.22]);
+          tails.push([i,s*.65,.75,length/2,.35,.14,.08]);
+          for(const z of [-1.15,1.15]) wheels.push([i,s*.95,.32,z,1,1,1]);
         }
-
-        // Glowing red taillights
-        for (const s of [-0.65, 0.65]) {
-          const tailGeo = new THREE.BoxGeometry(0.35, 0.14, 0.08);
-          const tailMesh = new THREE.Mesh(tailGeo, tailMat);
-          tailMesh.position.set(s, 0.75, 1.91);
-          group.add(tailMesh);
-        }
-
-        // Wheels
-        for (const x of [-0.95, 0.95]) {
-          for (const z of [-1.15, 1.15]) {
-            const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12);
-            wheelGeo.rotateZ(Math.PI / 2);
-            const wheelMesh = new THREE.Mesh(wheelGeo, wheelMat);
-            wheelMesh.position.set(x, 0.32, z);
-            group.add(wheelMesh);
+      });
+      const add=(geometry,material,entries,colored=false)=>{
+        const mesh=new T.InstancedMesh(geometry,material,entries.length);
+        const temp=new T.Object3D(),indices=[],locals=[];
+        entries.forEach(([i,x,y,z,sx,sy,sz],n)=>{
+          temp.position.set(x,y,z);temp.scale.set(sx,sy,sz);temp.updateMatrix();
+          indices.push(i);locals.push(temp.matrix.clone());
+          if(colored)mesh.setColorAt(n,new T.Color(this.vehicles[i].color));
+        });
+        mesh.visible=false;mesh.frustumCulled=false;worldScene.add(mesh);
+        this.meshes.push(mesh);parts.push({mesh,indices,locals});
+      };
+      add(box,paint,body,true);add(box,glass,cabins);add(wheel,rubber,wheels);add(box,tail,tails);
+      const matrices=this.vehicles.map(()=>new T.Matrix4()),combined=new T.Matrix4();
+      this.fleet={update(vehicles,curve) {
+        vehicles.forEach((v,i)=>{
+          const tangent=(curve(v.d+2)-curve(v.d))/2;
+          matrices[i].makeRotationY(-Math.atan(tangent));
+          matrices[i].setPosition(curve(v.d)+offsets[v.lane],0,-v.d);
+        });
+        for(const {mesh,indices,locals} of parts) {
+          for(let i=0;i<indices.length;i++) {
+            combined.multiplyMatrices(matrices[indices[i]],locals[i]);mesh.setMatrixAt(i,combined);
           }
+          mesh.instanceMatrix.needsUpdate=true;
         }
-
-        group.visible = false;
-        scene.add(group);
-        this.meshes.push(group);
-      }
+      }};
     },
-
+    dispose() {
+      // Box geometry and materials are shared by the fleet.
+      if(this.fleet) {
+        const geometries=new Set(this.meshes.map(m=>m.geometry));
+        const materials=new Set(this.meshes.map(m=>m.material));
+        for(const m of this.meshes)m.removeFromParent();
+        for(const g of geometries)g.dispose();
+        for(const m of materials)m.dispose();
+      }
+      this.meshes=[];this.fleet=null;
+    },
     reset() {
-      this.isTotaled = false;
-      for (let i = 0; i < this.vehicles.length; i++) {
-        this.vehicles[i].d = this.vehicles[i].initD;
-        this.vehicles[i].prevD = this.vehicles[i].initD;
-      }
+      this.isTotaled=false;
+      for(const v of this.vehicles) {v.d=v.initD;v.prevD=v.initD;}
     },
-
-    setVisible(visible) {
-      for (const m of this.meshes) {
-        m.visible = visible;
-      }
+    setVisible(visible) {for(const m of this.meshes)m.visible=visible;},
+    update(dt,curve=null) {
+      for(const v of this.vehicles) {v.prevD=v.d;v.d+=v.speed*dt;}
+      if(curve && this.fleet)this.fleet.update(this.vehicles,curve);
     },
-
-    update(dt, curve = null) {
-      for (let i = 0; i < this.vehicles.length; i++) {
-        const v = this.vehicles[i];
-        v.prevD=v.d;v.d += v.speed * dt;
-
-        if (this.meshes[i] && curve) {
-          const laneX = offsets[v.lane];
-          const roadX = curve(v.d);
-          const y = 0.0;
-          this.meshes[i].position.set(roadX + laneX, y, -v.d);
-
-          // Align rotation with road tangent
-          const tangent = (curve(v.d + 2) - curve(v.d)) / 2;
-          this.meshes[i].rotation.y = -Math.atan(tangent);
-        }
-      }
-    },
-
-    checkCollision(playerD, playerOffset) {
-      for (const v of this.vehicles) {
-        const laneX = offsets[v.lane];
-        const distZ = Math.abs(playerD - v.d);
-        const distX = Math.abs(playerOffset - laneX);
-
-        // Bounding cylinder / box check
-        if (distX < 1.6 && distZ < 3.8) {
-          this.isTotaled = true;
-          return v;
+    checkCollision(playerD,playerOffset) {
+      for(const v of this.vehicles) {
+        if(Math.abs(playerOffset-offsets[v.lane])<1.6 && Math.abs(playerD-v.d)<3.8) {
+          this.isTotaled=true;return v;
         }
       }
       return null;
     },
-
     hitAt(d0,d1,x0,x1) {
-      return this.vehicles.find(v=>sweptOverlap(x0-offsets[v.lane],x1-offsets[v.lane],
-        d0-v.prevD,d1-v.d,1.6,3.8)) || null;
+      return this.vehicles.find(v=>sweptOverlap(x0-offsets[v.lane],x1-offsets[v.lane],d0-v.prevD,d1-v.d,1.6,3.8))||null;
     },
-
     ahead(d,x,speed) {
       return this.vehicles.some(v=>Math.abs(x-offsets[v.lane])<1.6 && v.d>d &&
-        speed>v.speed+1 && v.d-d < 9+(speed-v.speed)**2/55);
+        speed>v.speed+1 && v.d-d<9+(speed-v.speed)**2/55);
+    },
+    laneClear(d,x,speed) {
+      return !this.vehicles.some(v=>Math.abs(x-offsets[v.lane])<1.6 &&
+        v.d-d > -30 && v.d-d < 12+Math.max(0,speed-v.speed)**2/55+speed*.8);
     },
     occupied(d,x) {
       return this.vehicles.some(v=>Math.abs(x-offsets[v.lane])<1.6 && Math.abs(v.d-d)<3.8);
     }
   };
-
   return manager;
 }

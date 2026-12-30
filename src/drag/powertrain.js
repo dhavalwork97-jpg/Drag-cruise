@@ -22,7 +22,7 @@ export const GEAR_ACCELS = [
   3.2     // Gear 6
 ];
 
-export function createPowertrain({acceleration=1}={}) {
+export function createPowertrain({acceleration=1,topSpeed=1}={}) {
   return {
     gear: 1,
     rpm: 1000,
@@ -124,7 +124,7 @@ export function createPowertrain({acceleration=1}={}) {
         return;
       }
 
-      const maxSpeed = GEAR_LIMITS_MS[this.gear];
+      const maxSpeed = GEAR_LIMITS_MS[this.gear]*(this.gear===6?topSpeed:1);
       let accel = GEAR_ACCELS[this.gear] * this.torqueModifier * acceleration;
 
       if (isWOT && !braking && nosActive && this.nosRemaining > 0) {

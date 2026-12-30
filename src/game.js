@@ -18,15 +18,15 @@ import { createDragHud } from './drag/hud.js';
 import { TRACKS, getTrackConfig, applyTrack } from './drag/tracks.js';
 import {GRID_OFFSETS} from './drag/opponents.js';
 import {createRaceManager} from './drag/race-manager.js';
+import {FINISH as DRAG_LEN} from './drag/race-manager.js';
 import {startingLights} from './drag/starting-lights.js';
 import {createProgress} from './drag/progress.js';
 import {createResults} from './drag/results.js';
 import {createGridVisuals} from './kit/race-grid.js';
 import {createFrameClock,readSetting,writeSetting} from './kit/lifecycle.js';
 import {createPaintManager} from './kit/garage.js';
-import {createBoostCamera} from './kit/boost-camera.js';
 
-const $=id=>document.getElementById(id),LEN=1500,DRAG_LEN=1000,HALF=7,rnd=(a,b)=>a+Math.random()*(b-a);
+const $=id=>document.getElementById(id),LEN=1500,WORLD_LEN=Math.max(LEN,DRAG_LEN),HALF=7,rnd=(a,b)=>a+Math.random()*(b-a);
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
 const curve=d=>Math.sin(d/90)*14+Math.sin(d/41)*5;
 $('go').disabled=true;$('go').textContent='Building…';
@@ -80,7 +80,7 @@ const sun=await sky(scene,SKY,{to:-Math.PI/2+.75,sunPower:2.8,shadow:45,map:mobi
 const add=(g,m,x=0,y=0,z=0,p=scene)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o};
 const std=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.8,...o});
 
-function ribbon(a,b,y,m,from=-60,to=LEN+400){
+function ribbon(a,b,y,m,from=-60,to=WORLD_LEN+400){
   const v=[],idx=[];let n=0;
   for(let d=from;d<=to;d+=3,n++)v.push(curve(d)+a,y,-d,curve(d)+b,y,-d);
   for(let i=0;i<n-1;i++){const k=i*2;idx.push(k,k+1,k+2,k+1,k+3,k+2)}
@@ -97,7 +97,7 @@ ribbon(-HALF,HALF,0,roadMat);
 // Shared roadside barriers follow the highway on every track.
 {
   const segments=[];
-  for(let d=-48;d<LEN+160;d+=6) for(const side of [-1,1]) segments.push([d,side]);
+  for(let d=-48;d<WORLD_LEN+160;d+=6) for(const side of [-1,1]) segments.push([d,side]);
   const rail=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.23,6.15),std(0x777e87,{metalness:.7,roughness:.38}),segments.length);
   const post=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,1,.13),std(0x505761),segments.length);
   const marker=new THREE.InstancedMesh(new THREE.BoxGeometry(.16,.12,.23),std(0xffc875,{emissive:0x6a3109,emissiveIntensity:.35}),segments.length);
@@ -118,9 +118,9 @@ ribbon(-22,-HALF,-.04,surface('withered_grass',{metres:2,top:true}));
 ribbon(HALF,HALF+9,-.04,surface('coast_sand_01',{metres:3,top:true,wet:.1}));
 
 // cliff on the land side
-const cg=new THREE.PlaneGeometry(26,LEN+460,26,900);cg.rotateX(-Math.PI/2);
+const cg=new THREE.PlaneGeometry(26,WORLD_LEN+460,26,Math.ceil(WORLD_LEN/2));cg.rotateX(-Math.PI/2);
 const cp=cg.attributes.position;
-for(let i=0;i<cp.count;i++){const x=cp.getX(i),d=-cp.getZ(i)+(LEN+340)/2,k=Math.min(1,(13-x)/11);
+for(let i=0;i<cp.count;i++){const x=cp.getX(i),d=-cp.getZ(i)+(WORLD_LEN+340)/2,k=Math.min(1,(13-x)/11);
   cp.setXYZ(i,curve(d)-33+x,k**.6*(9+5*Math.sin(d/37)+3*Math.sin(d/13))-.1,-d)}
 cg.computeVertexNormals();rock(cg,{size:5,depth:1.8,keep:x=>1});
 const cliffMesh=add(cg,surface('seaside_rock',{metres:4,tint:'#c9b7a4'}));
@@ -143,7 +143,7 @@ const foam=foamGeo();
 
 function scatter(g,m,count,place,shadow=true){
   const im=new THREE.InstancedMesh(g,m,count),o=new THREE.Object3D(),c=new THREE.Color();
-  for(let i=0;i<count;i++){place(o,rnd(-30,LEN+200),i);o.updateMatrix();im.setMatrixAt(i,o.matrix);im.setColorAt(i,c.setScalar(rnd(.7,1.15)))}
+  for(let i=0;i<count;i++){place(o,rnd(-30,WORLD_LEN+200),i);o.updateMatrix();im.setMatrixAt(i,o.matrix);im.setColorAt(i,c.setScalar(rnd(.7,1.15)))}
   im.castShadow=shadow;im.receiveShadow=true;im.frustumCulled=false;scene.add(im);return im;
 }
 const stone=new THREE.IcosahedronGeometry(1,2),sp=stone.attributes.position;
@@ -166,13 +166,13 @@ const leafT=new THREE.CanvasTexture(canvas(512,128,g=>{g.lineCap='round';for(let
 leafT.colorSpace=THREE.SRGBColorSpace;
 const leaves=[];for(let i=0;i<13;i++){const l=new THREE.PlaneGeometry(3.6,1.3,10,2);l.translate(1.8,0,0);l.rotateX(-Math.PI/2);const p=l.attributes.position,lift=rnd(.1,.8);
   for(let j=0;j<p.count;j++){const x=p.getX(j);p.setY(j,x*lift-x*x*.2-Math.abs(p.getZ(j))*.3)}l.rotateY(i*2.4);l.computeVertexNormals();leaves.push(l)}
-const spots=[];for(let d=10;d<LEN+200;d+=rnd(9,20))spots.push([curve(d)-HALF-rnd(2.5,9),-d,rnd(5,9),rnd(-.8,.8)]);
+const spots=[];for(let d=10;d<WORLD_LEN+200;d+=rnd(9,20))spots.push([curve(d)-HALF-rnd(2.5,9),-d,rnd(5,9),rnd(-.8,.8)]);
 scatter(trunk,std(0x6b5640,{roughness:.95}),spots.length,(o,d,i)=>{const[x,z,h,a]=spots[i];o.position.set(x,0,z);o.scale.setScalar(h);o.rotation.set(0,a,0)});
 scatter(mergeGeometries(leaves),std(0xffffff,{map:leafT,alphaTest:.45,side:THREE.DoubleSide}),spots.length,(o,d,i)=>{const[x,z,h,a]=spots[i];o.position.set(x+Math.cos(a)*.18*h,h,z-Math.sin(a)*.18*h);o.scale.setScalar(rnd(.8,1.15));o.rotation.set(0,rnd(0,6),0)});
 const coast=new THREE.Group();
 for(const object of scene.children.slice(coastStart)) coast.add(object);
 scene.add(coast);
-const scenery=createScenery(scene,curve,LEN);
+const scenery=createScenery(scene,curve,WORLD_LEN);
 
 // finish line markers
 const red=std(0x6e1a12,{metalness:.4,roughness:.5});
@@ -205,10 +205,6 @@ await loadStage('Preparing vehicles…');
 const car=new THREE.Group(),body=buildCar({paint,glass,black:std(0x050505),chrome:std(0xcccccc,{metalness:1,roughness:.18}),rubber:std(0x0e0e0e,{roughness:.92}),rim:std(0x8e9298,{metalness:1,roughness:.3}),lampFront:lamp(0xbbbbbb,0xfff0d0,.6),lampRear:rear},{fine:1.3});
 body.rotation.y=Math.PI;car.add(body);scene.add(car);
 const feedback=createFeedback(scene,car);
-const boostCamera=createBoostCamera();
-const neonLights=[0x00cfff,0xff1689].map(color=>{
-  const light=new THREE.PointLight(color,0,22,2);scene.add(light);return light;
-});
 const blob=add(new THREE.PlaneGeometry(2.8,5.4),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,map:new THREE.CanvasTexture(canvas(64,64,g=>{const r=g.createRadialGradient(32,32,8,32,32,32);r.addColorStop(0,'rgba(0,0,0,.65)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,64,64)}))}),0,.02,0,car);
 blob.rotation.x=-Math.PI/2;blob.castShadow=false;
 
@@ -301,7 +297,7 @@ window.addEventListener('resize', () => { if (dragHud) dragHud.resize(); });
 
 // Environment and Mode settings
 let gameMode = 'drag'; // 'classic' | 'drag'
-let currentTrack = 'sunset'; // 'sunset' | 'neon' | 'desert'
+let currentTrack = 'sunset';
 let raceState = 'WAITING'; // 'WAITING' | 'COUNTDOWN' | 'RACING' | 'FINISHED' | 'BLOWN' | 'TOTALED'
 
 gameMode=readSetting(storage,'coastMode','drag',['classic','drag']);
@@ -487,7 +483,6 @@ const trafficHit=(dist,x)=>trafficManager.occupied(dist,x);
 const trafficAhead=(dist,x,speed)=>trafficManager.ahead(dist,x,speed);
 const telemetry={previousDistance:0,distance:0,x:0,speed:0,nos:100,shift:null};
 function openMenu() {
-  boostCamera.reset();
   racing=false;started=false;raceState='WAITING';d=off=v=t=previousSpeed=0;
   greenLeft=0;
   paused=false;document.body.classList.remove('playing','paused');
@@ -540,7 +535,6 @@ function shiftUp() {
 }
 
 $('go').onclick=()=>{
-  boostCamera.reset();
   sound();
   d=0;off=0;v=0;t=0;
   previousSpeed=0;impact=shiftPulse=0;
@@ -633,8 +627,6 @@ function loop(now){
           impact=.65;race.failPlayer(hit?'Collision':'Engine failure');
           v=0;powertrain.speed=0;
           raceState='FINISHING';racing=false;
-          $('countdown-banner').textContent=hit?'Crash · Waiting for racers…':'Engine failure · Waiting for racers…';
-          $('countdown-banner').style.display='block';
           $('btn-stage').style.display='none';
           if(dragAudio) dragAudio.playCrash();
           feedback.emit('spark',car.position.x,.55,car.position.z,0,2,5,70);
@@ -644,7 +636,7 @@ function loop(now){
       telemetry.previousDistance=oldD;telemetry.distance=d;telemetry.x=lanes.xOffset;
       telemetry.speed=v;telemetry.nos=powertrain.nosRemaining;
       telemetry.shift=shiftRatings.has(powertrain.shiftRating)?powertrain.shiftRating:null;
-      race.advance(dt,telemetry,trafficHit,trafficAhead);
+      race.advance(dt,telemetry,trafficHit,trafficAhead,(d,x,v)=>trafficManager.laneClear(d,x,v));
       if(race.player.status==='finished' && raceState==='RACING') {
         raceState='FINISHING';racing=false;d=DRAG_LEN;v=0;
         $('countdown-banner').textContent='Waiting for racers…';
@@ -655,13 +647,13 @@ function loop(now){
         }
       }
       t=race.player.finishTime ?? race.elapsed;
-      if(race.done) {
+      if(race.done || race.player.status==='failed') {
         raceState='RESULTS';racing=false;v=0;
         $('btn-stage').style.display='none';$('race-menu').style.display='none';
         $('start-lights').hidden=true;
         $('countdown-banner').style.display='none';
         document.body.classList.remove('playing');
-        if(dragAudio) dragAudio.playFinish(race.standings().find(r=>r.isPlayer)?.position===1);
+        if(dragAudio && race.player.status==='finished') dragAudio.playFinish(race.standings().find(r=>r.isPlayer)?.position===1);
         results.show(race);showProgress();
       }
     }
@@ -714,13 +706,21 @@ function loop(now){
       off += steer * Math.min(v, 20) * .6 * dt;
       off -= (curve(d + v * dt) - curve(d)) * .6;
       off = Math.max(-12, Math.min(12, off));
-      if(Math.abs(off)>HALF+1.3 && impact<=0) {
-        impact=.5;v*=.72;off=Math.sign(off)*(HALF+1.25);
+      if(Math.abs(off)>HALF+1.3) {
+        impact=.5;
         feedback.emit('spark',curve(d)+off,.4,-d,0,2,v*.3,32);
+        feedback.emit('debris',curve(d)+off,.4,-d,0,2,v*.3,16);
+        if(dragAudio) dragAudio.playCrash();
+        racing=false;started=false;raceState='WAITING';v=0;
+        $('race-menu').style.display='none';
+        document.body.classList.remove('playing');
+        $('menu-title').textContent='GAME OVER';$('menu-title').style.color='';
+        $('instructions').textContent='You hit the barrier. Start a new race to try again.';
+        $('go').textContent='Start New Race';$('msg').style.display='';
       }
       d += v * dt;
 
-      if (d >= LEN) {
+      if (racing && d >= LEN) {
         racing=false;started=false;raceState='WAITING';
         d=off=v=0;
         $('race-menu').style.display='none';
@@ -788,10 +788,6 @@ function loop(now){
   }
   feedback.update(dt,nosActive,shiftPulse,clock);
   scenery.update(clock);
-  neonLights.forEach((l,i)=>{
-    l.intensity=currentTrack==='neon'?65:0;
-    l.position.set(x+(i?5:-5),3,-d-5);
-  });
 
   if (Math.abs(off) > HALF - 1 && v > 3) {
     for (const s of [-0.8, 0.8]) spray.emit({x: x + s, y: 0, z: -d + 1.4}, {x: 0, y: 0, z: -v}, Math.min(1, v / 16));
@@ -811,21 +807,20 @@ function loop(now){
   }
 
   // Camera positioning
-  const boostView=boostCamera.update(dt,nosActive && started);
   if (!started) {
     const a = Math.sin(clock * .15) * .9 + .5;
     cam.position.set(x + Math.sin(a) * 10, 2.2, -d + Math.cos(a) * 10);
     cam.lookAt(x, .7, -d);
     cam.fov = 45;
   } else {
-    // Tighter, lower drag camera angle with NOS FOV warp
+    // Keep the chase camera stable during boost.
     const baseCamY = gameMode === 'drag' ? 4.2 : 5;
     const baseCamZ = gameMode === 'drag' ? 9.2 : 10;
-    const vibration=boostView*.014+Math.max(0,acceleration)*.00035+impact*.12;
-    cam.position.set(curve(d - 9 - boostView*2) + off * .8 + Math.sin(clock * 19)*vibration,
-      baseCamY-boostView*.55+Math.sin(clock*27)*vibration*.5, -d + baseCamZ+boostView*2.4);
-    cam.lookAt(curve(d + 8+boostView*4) + off * .6, 1, -d - 8-boostView*4);
-    cam.fov = 65 + (v / 65) * 12 + boostView*10;
+    const vibration=impact*.12;
+    cam.position.set(curve(d - 9) + off * .8 + Math.sin(clock * 19)*vibration,
+      baseCamY+Math.sin(clock*27)*vibration*.5, -d + baseCamZ);
+    cam.lookAt(curve(d + 8) + off * .6, 1, -d - 8);
+    cam.fov = 65;
   }
   cam.updateProjectionMatrix();
 

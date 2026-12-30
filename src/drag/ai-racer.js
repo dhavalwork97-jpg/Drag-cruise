@@ -10,7 +10,7 @@ export function applyLaunch(powertrain,rating) {
 }
 
 export function createAiRacer(driver,difficulty,random=Math.random) {
-  const skill=difficultyConfig(difficulty), p=createPowertrain({acceleration:driver.acceleration});
+  const skill=difficultyConfig(difficulty), p=createPowertrain({acceleration:driver.acceleration,topSpeed:driver.topSpeed});
   const reaction=Math.max(.06,driver.reaction+skill.reactionDelay+(random()-.5)*.08);
   const launchRpm=driver.id==='rookie'?3700+random()*3800:driver.id==='pro'?5600+random()*900:6100+random()*450;
   const launch=launchRpm>=5500 && launchRpm<=6600?'PERFECT':launchRpm>7400?'BURNOUT':launchRpm<4000?'BOG':'GOOD';

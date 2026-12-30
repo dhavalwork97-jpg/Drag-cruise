@@ -1,7 +1,7 @@
 export const DRIVERS = [
-  {id:'rookie',name:'Street Rookie',color:0xe7a52c,acceleration:.88,reaction:.42,shift:6200,variance:650,nosAt:3,nosSeconds:.8,body:0},
-  {id:'pro',name:'Professional',color:0x23c9d2,acceleration:1,reaction:.22,shift:7250,variance:220,nosAt:4,nosSeconds:2.1,body:1},
-  {id:'elite',name:'Elite Racer',color:0xd54b91,acceleration:1.04,reaction:.12,shift:7480,variance:90,nosAt:3,nosSeconds:3.4,body:2}
+  {id:'rookie',name:'Street Rookie',color:0xe7a52c,acceleration:.88,topSpeed:.88,reaction:.42,shift:6200,variance:650,nosAt:3,nosSeconds:.8,body:0},
+  {id:'pro',name:'Professional',color:0x23c9d2,acceleration:1,topSpeed:.92,reaction:.22,shift:7250,variance:220,nosAt:4,nosSeconds:2.1,body:1},
+  {id:'elite',name:'Elite Racer',color:0xd54b91,acceleration:1.04,topSpeed:.94,reaction:.12,shift:7480,variance:90,nosAt:3,nosSeconds:3.4,body:2}
 ];
 export const DIFFICULTIES = {
   easy:{reactionDelay:.22,shiftError:520,nosScale:.65},

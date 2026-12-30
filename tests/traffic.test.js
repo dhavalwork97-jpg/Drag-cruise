@@ -44,3 +44,13 @@ test('update advances civilian cars along the track', () => {
   tm.update(1.0); // 1 second
   assert.equal(tm.vehicles[0].d, 315);
 });
+
+test('extended course has staggered traffic across its full length', async () => {
+  const {FINISH}=await import('../src/drag/race-manager.js');
+  const {GRID_OFFSETS}=await import('../src/drag/opponents.js');
+  const tm=createTrafficManager(null,null,GRID_OFFSETS);
+  tm.init(FINISH);
+  assert.ok(tm.vehicles.length>=20);
+  assert.equal(new Set(tm.vehicles.map(v=>v.lane)).size,4);
+  assert.ok(tm.vehicles.at(-1).d>FINISH-200);
+});

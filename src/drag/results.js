@@ -13,7 +13,9 @@ export function createResults({panel,progress,onAgain,onMenu,onTrack}) {
       const rows=race.standings(),p=race.player,position=rows.find(r=>r.isPlayer).position;
       const completed=p.status==='finished',won=completed && position===1;
       const credits=progress.reward({completed,won,launch:p.launch,clean:completed && !p.falseStart});
-      heading.textContent=!completed?'Race failed':won?'Victory':'Race complete';
+      heading.textContent=!completed?'Game Over':won?'Victory':'Race complete';
+      panel.querySelector('[data-action=again]').textContent=completed?'Race Again':'Start New Race';
+      panel.querySelector('table').hidden=!completed;
       panel.dataset.outcome=!completed?'failed':won?'win':'loss';
       const winners=rows.filter(r=>r.position===1 && r.status==='finished').map(r=>r.name).join(' / ');
       summary.textContent=completed?'P'+position+' · '+p.finishTime.toFixed(2)+' s · Winner: '+winners:'DNF · '+(p.failure||'Time limit');

@@ -1,7 +1,7 @@
 import {DRIVERS,GRID_OFFSETS} from './opponents.js';
 import {createAiRacer,applyLaunch} from './ai-racer.js';
 
-export const FINISH=1000;
+export const FINISH=2400;
 export function sweptOverlap(x0,x1,z0,z1,halfX=1.75,halfZ=3.7) {
   let lo=0,hi=1;
   for(const [a,b,r] of [[x0,x1,halfX],[z0,z1,halfZ]]) {
@@ -34,7 +34,7 @@ export function createRaceManager({length=FINISH,random=Math.random}={}) {
       applyLaunch(powertrain,player.launch);
       return true;
     },
-    advance(dt,{previousDistance=0,distance=0,x=player.x,speed=0,nos=100,shift=null}={},trafficHit=null,trafficAhead=null) {
+    advance(dt,{previousDistance=0,distance=0,x=player.x,speed=0,nos=100,shift=null}={},trafficHit=null,trafficAhead=null,trafficLaneClear=null) {
       player.x=x;
       const before=elapsed;elapsed+=dt;
       accumulator+=dt;
@@ -52,7 +52,8 @@ export function createRaceManager({length=FINISH,random=Math.random}={}) {
               const occupied=opponents.some(o=>o!==ai && o.status==='racing' &&
                 Math.abs(o.x-x)<2 && Math.abs(o.distance-ai.distance)<20);
               if(occupied || Math.abs(player.x-x)<2 && Math.abs(player.distance-ai.distance)<20 ||
-                trafficAhead?.(ai.distance,x,ai.p.speed) || trafficHit?.(ai.distance,x)) continue;
+                trafficAhead?.(ai.distance,x,ai.p.speed) || trafficHit?.(ai.distance,x) ||
+                trafficLaneClear && !trafficLaneClear(ai.distance,x,ai.p.speed)) continue;
               ai.lane=lane;break;
             }
           }
@@ -72,7 +73,7 @@ export function createRaceManager({length=FINISH,random=Math.random}={}) {
           player.distance=length;player.status='finished';
         }
       }
-      if(elapsed>180) {
+      if(elapsed>Math.max(180,length/8)) {
         if(player.status==='racing') player.status='failed';
         for(const ai of opponents) if(ai.status==='racing') ai.status='failed';
       }

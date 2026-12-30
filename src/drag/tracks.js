@@ -1,6 +1,6 @@
 /**
  * Multi-Track Environment Engine
- * Defines Sunset Coast, Midnight Neon, and Red Rock Desert
+ * Defines Sunset Coast and Red Rock Desert
  */
 
 export const TRACKS = {
@@ -26,31 +26,6 @@ export const TRACKS = {
       cliffTint: '#c9b7a4',
       seaVisible: true,
       gullsVisible: true
-    }
-  },
-
-  neon: {
-    id: 'neon',
-    name: 'Midnight Neon',
-    subtitle: 'Midnight street racing with rain-slicked asphalt & neon glow',
-    lighting: {
-      sunColor: 0x6688cc,
-      sunIntensity: 1.1,
-      fogColor: '#0b101d',
-      fogDensity: 0.0035,
-      exposure: 1.35,
-      contrast: 1.4,
-      bloom: 0.25
-    },
-    road: {
-      tint: '#1a1d24',
-      wet: 0.85,
-      roughness: 0.15
-    },
-    terrain: {
-      cliffTint: '#2b2e38',
-      seaVisible: true,
-      gullsVisible: false
     }
   },
 

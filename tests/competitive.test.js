@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRaceManager,sweptOverlap} from '../src/drag/race-manager.js';
+import {createRaceManager,sweptOverlap,FINISH} from '../src/drag/race-manager.js';
 import {createTrafficManager} from '../src/drag/traffic.js';
 import {createProgress} from '../src/drag/progress.js';
 import {startingLights} from '../src/drag/starting-lights.js';
@@ -65,12 +65,12 @@ test('all drivers finish with traffic on every difficulty and track',()=>{
     traffic.init();r.reset(difficulty);r.start('GOOD');r.failPlayer();
     for(let i=0;i<10000 && !r.done;i++) {
       traffic.update(.02);
-      r.advance(.02,{},(d,x)=>traffic.occupied(d,x),(d,x,v)=>traffic.ahead(d,x,v));
+      r.advance(.02,{},(d,x)=>traffic.occupied(d,x),(d,x,v)=>traffic.ahead(d,x,v),(d,x,v)=>traffic.laneClear(d,x,v));
     }
     assert.ok(r.done,track+' '+difficulty);
     for(const ai of r.opponents) {
       assert.equal(ai.status,'finished',ai.driver.name+' '+difficulty);
-      assert.equal(ai.distance,1000);assert.ok(ai.finishTime>ai.reaction);
+      assert.equal(ai.distance,FINISH);assert.ok(ai.finishTime>ai.reaction);
       assert.ok(ai.p.gear>1);
     }
     assert.equal(new Set(r.opponents.map(a=>a.finishTime)).size,3);
@@ -79,7 +79,7 @@ test('all drivers finish with traffic on every difficulty and track',()=>{
 });
 
 test('crossing times determine wins, losses and simultaneous finishes',()=>{
-  const r=createRaceManager();r.reset();r.start('GOOD');
+  const r=createRaceManager({length:1000});r.reset();r.start('GOOD');
   r.opponents.forEach((a,i)=>{a.status='finished';a.finishTime=[.5,.7,1][i];a.distance=1000;});
   r.advance(1,{previousDistance:990,distance:1010,speed:20});
   assert.equal(r.player.finishTime,.5);assert.equal(r.done,true);
@@ -106,4 +106,23 @@ test('credits and unlocks persist separately from best times',()=>{
   assert.equal(restored.credits,120);assert.equal(restored.races,2);
   assert.ok(restored.unlocks.includes('Circuit Contender'));
   assert.equal(data.size,1);
+});
+
+test('a skilled player can recover from last place on the extended course',()=>{
+  const r=createRaceManager({random:()=>.5}),p=createPowertrain();
+  r.reset('hard');r.start('PERFECT');
+  let distance=0,startedLast=false;
+  for(let i=0;i<12000 && !r.done;i++) {
+    const previousDistance=distance;
+    r.tryLaunch(r.elapsed>=1,p);
+    if(r.launched && r.player.status==='racing') {
+      if(!startedLast) startedLast=r.opponents.every(a=>a.distance>distance);
+      if(p.rpm>=7350 && p.gear<6 && p.clutchTimer<=0) p.shiftUp();
+      p.update(.01,true,false,p.gear>=4);
+      distance+=p.speed*.01;
+    }
+    r.advance(.01,{previousDistance,distance,speed:p.speed});
+  }
+  assert.ok(FINISH>=2400 && startedLast);
+  assert.equal(r.standings()[0].isPlayer,true);
 });

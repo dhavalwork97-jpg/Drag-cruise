@@ -11,13 +11,13 @@ test('track scenery switches without creating duplicate scene objects', () => {
   const scene=new THREE.Scene(), sky=new THREE.Color(0xabcdef);
   scene.background=sky;scene.environmentIntensity=1;
   const scenery=createScenery(scene,d=>Math.sin(d/90)*14,1500);
-  const [neon,desert]=scene.children;
+  const [desert]=scene.children;
   const count=scene.children.length;
-  assert.equal(neon.visible,false);assert.equal(desert.visible,false);
+  assert.equal(desert.visible,false);
   scenery.select('neon');
-  assert.equal(neon.visible,true);assert.equal(desert.visible,false);
+  assert.equal(desert.visible,false);
   scenery.select('desert');
-  assert.equal(neon.visible,false);assert.equal(desert.visible,true);
+  assert.equal(desert.visible,true);
   scenery.update(2);
   scenery.select('sunset');
   assert.equal(scene.background,sky);assert.equal(scene.environmentIntensity,1);
