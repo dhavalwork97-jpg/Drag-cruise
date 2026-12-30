@@ -21,7 +21,7 @@ $('go').disabled=true;$('go').textContent='Building…';
 
 // Poly Haven scans when online, procedural textures when offline
 const A=globalThis.ASSETS={};
-const get=async u=>{const c=new AbortController();setTimeout(()=>c.abort(),6000);const r=await fetch(u,{signal:c.signal});if(!r.ok)throw 0;return URL.createObjectURL(await r.blob())};
+const get=async(u,ms=3500)=>{const c=new AbortController();const id=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal});clearTimeout(id);if(!r.ok)throw 0;return URL.createObjectURL(await r.blob())}catch(e){clearTimeout(id);throw e}};
 function canvas(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));return c}
 function drawn(base,cols,rough){
   const d=canvas(512,512,g=>{g.fillStyle=base;g.fillRect(0,0,512,512);cols.forEach((col,i)=>{g.fillStyle=col;for(let n=[500,4000,9000][i];n--;){g.beginPath();g.arc(rnd(0,512),rnd(0,512),rnd(.5,[7,2.6,1.4][i]),0,7);g.fill()}})});
@@ -34,10 +34,20 @@ const SKY='belfast_sunset_puresky';
 async function assets(){
   const list={asphalt_02:['#55524f',['#47443f','#77726a','#34322f'],190],coast_sand_01:['#a98c60',['#97794f','#c6ab7d','#7d6845'],235],withered_grass:['#5d5a30',['#44481f','#81763f','#343a1a'],235],seaside_rock:['#6b6055',['#4d453d','#8b7f70','#383029'],215]};
   let live=true;
-  try{A[SKY]=await get(`https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/${SKY}_2k.hdr`)}catch(e){live=false}
+  try{A[SKY]=await get(`https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/${SKY}_2k.hdr`,3500)}catch(e){live=false}
   for(const[slug,spec]of Object.entries(list)){
-    if(live)try{for(const[m,n]of[['diff','diff'],['nor','nor_gl'],['arm','arm']])A[`${slug}_${m}`]=await get(`https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/${slug}/${slug}_${n}_1k.jpg`);continue}catch(e){}
-    const t=drawn(...spec);for(const m in t)A[`${slug}_${m}`]=t[m];
+    let ok=false;
+    if(live){
+      try{
+        const maps=[['diff','diff'],['nor','nor_gl'],['arm','arm']];
+        const res=await Promise.all(maps.map(([m,n])=>get(`https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/${slug}/${slug}_${n}_1k.jpg`,3000)));
+        maps.forEach(([m],i)=>{A[`${slug}_${m}`]=res[i]});
+        ok=true;
+      }catch(e){}
+    }
+    if(!ok){
+      const t=drawn(...spec);for(const m in t)A[`${slug}_${m}`]=t[m];
+    }
   }
   if(!A[SKY]){
     const W=1024,H=512,f=new Float32Array(W*H*4),S=new THREE.Vector3(Math.cos(.24),Math.sin(.24),0),
@@ -217,7 +227,10 @@ function setMode(mode) {
 
   const isDrag = mode === 'drag';
   $('drag-hud').style.display = isDrag ? 'block' : 'none';
-  $('hud').style.display = isDrag ? 'none' : 'flex';
+  $('hud').style.display = 'flex';
+  $('speed').style.display = isDrag ? 'none' : 'block';
+  $('left').style.display = isDrag ? 'none' : 'block';
+  $('time').style.display = 'block';
   $('btn-nos').style.display = isDrag ? 'block' : 'none';
 
   if (isDrag) {
@@ -478,6 +491,7 @@ function loop(now){
         distanceLeft: Math.max(0, targetDistance - d)
       });
     }
+    $('time').textContent = t.toFixed(1) + ' s';
 
     // Engine Audio Modulation
     if (au) {
