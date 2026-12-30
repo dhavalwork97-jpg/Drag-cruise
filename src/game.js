@@ -5,11 +5,21 @@ import {car as buildCar} from './kit/car.js';
 import {Mirror} from './kit/steel.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import glb from './raijin.glb';
-const $=id=>document.getElementById(id),LEN=1500,HALF=7,rnd=(a,b)=>a+Math.random()*(b-a);
+
+// Drag racing modules
+import { createPowertrain } from './drag/powertrain.js';
+import { createLaneController } from './drag/lanes.js';
+import { createTrafficManager } from './drag/traffic.js';
+import { createCountdownManager } from './drag/staging.js';
+import { createDragAudio } from './drag/audio.js';
+import { createDragHud } from './drag/hud.js';
+import { TRACKS, getTrackConfig, applyTrack } from './drag/tracks.js';
+
+const $=id=>document.getElementById(id),LEN=1500,DRAG_LEN=1000,HALF=7,rnd=(a,b)=>a+Math.random()*(b-a);
 const curve=d=>Math.sin(d/90)*14+Math.sin(d/41)*5;
 $('go').disabled=true;$('go').textContent='Building…';
 
-// real Poly Haven scans when the page may fetch them, drawn ones when it may not
+// Poly Haven scans when online, procedural textures when offline
 const A=globalThis.ASSETS={};
 const get=async u=>{const c=new AbortController();setTimeout(()=>c.abort(),6000);const r=await fetch(u,{signal:c.signal});if(!r.ok)throw 0;return URL.createObjectURL(await r.blob())};
 function canvas(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));return c}
@@ -63,30 +73,31 @@ function ribbon(a,b,y,m,from=-60,to=LEN+400){
   const o=add(g,m);o.castShadow=false;return o;
 }
 const CX='(vWp.x-sin(-vWp.z/90.)*14.-sin(-vWp.z/41.)*5.)';
-ribbon(-HALF,HALF,0,surface('asphalt_02',{metres:3,wet:.24,top:true,key:'road',hook:{
+const roadMat=surface('asphalt_02',{metres:3,wet:.24,top:true,key:'road',hook:{
   low:`.16*smoothstep(5.,6.9,abs(${CX}))+.08*smoothstep(.6,0.,abs(abs(abs(${CX})-3.2)-.9))`,
   color:`{float a=abs(${CX});float line=step(6.45,a)*step(a,6.7)+step(a,.09)*step(fract(-vWp.z/10.),.45);
   diffuseColor.rgb*=1.-.2*smoothstep(.7,0.,abs(abs(a-3.2)-.9));
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.43,.36),line*smoothstep(.15,.6,vn(vWp.xz*7.)+.3));}`}}));
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.43,.36),line*smoothstep(.15,.6,vn(vWp.xz*7.)+.3));}`}});
+ribbon(-HALF,HALF,0,roadMat);
 ribbon(-22,-HALF,-.04,surface('withered_grass',{metres:2,top:true}));
 ribbon(HALF,HALF+9,-.04,surface('coast_sand_01',{metres:3,top:true,wet:.1}));
 
-// cliff on the land side, broken into real blocks
+// cliff on the land side
 const cg=new THREE.PlaneGeometry(26,LEN+460,26,900);cg.rotateX(-Math.PI/2);
 const cp=cg.attributes.position;
 for(let i=0;i<cp.count;i++){const x=cp.getX(i),d=-cp.getZ(i)+(LEN+340)/2,k=Math.min(1,(13-x)/11);
   cp.setXYZ(i,curve(d)-33+x,k**.6*(9+5*Math.sin(d/37)+3*Math.sin(d/13))-.1,-d)}
 cg.computeVertexNormals();rock(cg,{size:5,depth:1.8,keep:x=>1});
-add(cg,surface('seaside_rock',{metres:4,tint:'#c9b7a4'}));
+const cliffMesh=add(cg,surface('seaside_rock',{metres:4,tint:'#c9b7a4'}));
 
-// far ridges, lighter with distance
+// far ridges
 for(const[x,h,col]of[[-130,45,0x3a3b30],[-320,110,0x4a4c4c]]){
   const g=new THREE.PlaneGeometry(3400,1,200,1),p=g.attributes.position;
   for(let i=0;i<p.count;i++){const u=p.getX(i);p.setY(i,p.getY(i)>0?h*(.55+.25*Math.sin(u/97+x)+.15*Math.sin(u/31)+.05*Math.sin(u/9)):-2)}
   const m=add(g,new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide}),x,0,-800);m.rotation.y=Math.PI/2;m.castShadow=false;
 }
 
-// sea with moving ripples, and surf
+// sea
 const nt=new THREE.TextureLoader().load(drawn('#808080',['#b0b0b0','#505050','#999999'],128).nor);
 nt.wrapS=nt.wrapT=THREE.RepeatWrapping;nt.repeat.set(220,400);
 const sea=add(new THREE.PlaneGeometry(2200,4000),std(0x0b2a33,{roughness:.16,normalMap:nt,normalScale:new THREE.Vector2(.7,.7)}),1115,-.3,-800);
@@ -113,7 +124,7 @@ const blades=[];for(let i=0;i<7;i++){const b=new THREE.PlaneGeometry(.035,.45,1,
 const tuft=mergeGeometries(blades);tuft.computeVertexNormals();
 scatter(tuft,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:.9}),14000,(o,d)=>{o.position.set(curve(d)-HALF-.4-Math.random()**1.6*11,0,-d);o.scale.setScalar(rnd(.5,1.5));o.rotation.y=rnd(0,6)},false);
 
-// palms: curved ringed trunks, crowns of drooping leaf cards
+// palms
 const trunk=new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(),new THREE.Vector3(0,.55,0),new THREE.Vector3(.18,1,0)),24,.032,9);
 const tp=trunk.attributes.position;for(let i=0;i<tp.count;i++){const k=1+(i%2)*0+.14*(Math.floor(i/10)%2);const t=tp.getY(i),cx=.18*t*t;tp.setX(i,cx+(tp.getX(i)-cx)*k);tp.setZ(i,tp.getZ(i)*k)}
 const leafT=new THREE.CanvasTexture(canvas(512,128,g=>{g.lineCap='round';for(let x=8;x<500;x+=7){const r=60*Math.sin(Math.PI*x/520)+4;for(const s of[-1,1]){g.strokeStyle=`hsl(${rnd(62,88)},42%,${rnd(20,34)}%)`;g.lineWidth=rnd(3,6);g.beginPath();g.moveTo(x,64);g.quadraticCurveTo(x+14,64+s*r*.5,x+26,64+s*r);g.stroke()}}g.strokeStyle='#6d6a30';g.lineWidth=4;g.beginPath();g.moveTo(0,64);g.lineTo(505,64);g.stroke()}));
@@ -124,13 +135,14 @@ const spots=[];for(let d=10;d<LEN+200;d+=rnd(9,20))spots.push([curve(d)-HALF-rnd
 scatter(trunk,std(0x6b5640,{roughness:.95}),spots.length,(o,d,i)=>{const[x,z,h,a]=spots[i];o.position.set(x,0,z);o.scale.setScalar(h);o.rotation.set(0,a,0)});
 scatter(mergeGeometries(leaves),std(0xffffff,{map:leafT,alphaTest:.45,side:THREE.DoubleSide}),spots.length,(o,d,i)=>{const[x,z,h,a]=spots[i];o.position.set(x+Math.cos(a)*.18*h,h,z-Math.sin(a)*.18*h);o.scale.setScalar(rnd(.8,1.15));o.rotation.set(0,rnd(0,6),0)});
 
-// finish line
+// finish line markers
 const dark=std(0x111111),white=std(0xbfbab0),red=std(0x6e1a12,{metalness:.4,roughness:.5});
-for(let i=0;i<14;i++)for(let j=0;j<2;j++){add(new THREE.BoxGeometry(1,.012,1),(i+j)%2?dark:white,curve(LEN)-6.5+i,.006,-LEN-j);add(new THREE.BoxGeometry(1,.55,.12),(i+j)%2?dark:white,curve(LEN)-6.5+i,6.3+j*.55,-LEN)}
-for(const s of[-1,1])add(new THREE.CylinderGeometry(.18,.22,7.2,16),red,curve(LEN)+s*HALF,3.6,-LEN);
-const posts=scatter(new THREE.CylinderGeometry(.06,.07,.85,8),white,LEN/12|0,(o,d,i)=>{o.position.set(curve(i*12)+HALF+.7,.42,-i*12);o.rotation.z=rnd(-.08,.08)});
+for(const L of [DRAG_LEN, LEN]){
+  for(let i=0;i<14;i++)for(let j=0;j<2;j++){add(new THREE.BoxGeometry(1,.012,1),(i+j)%2?dark:white,curve(L)-6.5+i,.006,-L-j);add(new THREE.BoxGeometry(1,.55,.12),(i+j)%2?dark:white,curve(L)-6.5+i,6.3+j*.55,-L)}
+  for(const s of[-1,1])add(new THREE.CylinderGeometry(.18,.22,7.2,16),red,curve(L)+s*HALF,3.6,-L);
+}
 
-// the car
+// player car setup
 const paint=new THREE.MeshPhysicalMaterial({color:0x8c120d,metalness:.5,roughness:.36,clearcoat:1,clearcoatRoughness:.03});
 const glass=new THREE.MeshPhysicalMaterial({color:0x06090d,roughness:.04,metalness:.3,clearcoat:1});
 const lamp=(c,e,i)=>std(c,{emissive:e,emissiveIntensity:i,roughness:.15});
@@ -142,8 +154,8 @@ blob.rotation.x=-Math.PI/2;blob.castShadow=false;
 
 const gulls=[...Array(10)].map(()=>{const g=new THREE.Group(),m=std(0xd8d6d0,{side:THREE.DoubleSide});for(const s of[-1,1]){const w=new THREE.BufferGeometry();w.setAttribute('position',new THREE.Float32BufferAttribute([0,0,-.12,s*.75,0,.06,0,0,.14],3));w.computeVertexNormals();add(w,m,0,0,0,g)}scene.add(g);return{g,a:rnd(0,6),r:rnd(8,30),y:rnd(9,20),z:rnd(30,110)}});
 
-// second car: the Kurogane Raijin S92 model, packed into the page
-const bitmap=self.createImageBitmap;self.createImageBitmap=undefined; // load textures as plain images
+// second car: Raijin S92 model
+const bitmap=self.createImageBitmap;self.createImageBitmap=undefined;
 let raijin=null;
 try{raijin=(await new GLTFLoader().parseAsync(glb.slice().buffer,'')).scene}catch(e){console.error('Raijin failed to load',e)}
 self.createImageBitmap=bitmap;
@@ -168,63 +180,436 @@ function choose(i){
 document.querySelectorAll('#cars button').forEach((b,n)=>{b.onclick=()=>choose(n);b.hidden=!cars[n]});
 let saved=0;try{saved=+localStorage.getItem('coastCar')||0}catch(e){}
 choose(saved);
+
 const look=new Look(ren,scene,cam,{lamp:sun,fog:.0018,fogTop:35,fogColor:'#fff',flare:.7,exposure:1.1,contrast:1.25,bloom:.12,steps:12});
 const spray=new Spray(scene,{sun,color:'#b39b76',size:1.2});
 await ready();
 
-// sound: geared engine, wind, surf
-let au,eg,filt,wg,surf,oscs=[];
+// Initialize Drag Subsystems
+const powertrain = createPowertrain();
+const lanes = createLaneController();
+const countdown = createCountdownManager();
+const trafficManager = createTrafficManager(THREE, scene);
+trafficManager.init(DRAG_LEN);
+const dragHud = createDragHud($('drag-hud'));
+if (dragHud) dragHud.resize();
+window.addEventListener('resize', () => { if (dragHud) dragHud.resize(); });
+
+// Environment and Mode settings
+let gameMode = 'drag'; // 'classic' | 'drag'
+let currentTrack = 'sunset'; // 'sunset' | 'neon' | 'desert'
+let raceState = 'WAITING'; // 'WAITING' | 'COUNTDOWN' | 'RACING' | 'FINISHED' | 'BLOWN' | 'TOTALED'
+
+try { gameMode = localStorage.getItem('coastMode') || 'drag'; } catch(e){}
+try { currentTrack = localStorage.getItem('coastTrack') || 'sunset'; } catch(e){}
+
+const bestKey = () => `coastBest_${gameMode}_${currentTrack}`;
+const getBest = () => (+localStorage.getItem(bestKey()) || 0);
+const updateBestDisplay = () => {
+  const b = getBest();
+  $('best-time').textContent = 'Best: ' + (b ? b.toFixed(2) + ' s' : '--');
+};
+
+function setMode(mode) {
+  gameMode = mode;
+  try { localStorage.setItem('coastMode', mode); } catch(e){}
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+
+  const isDrag = mode === 'drag';
+  $('drag-hud').style.display = isDrag ? 'block' : 'none';
+  $('hud').style.display = isDrag ? 'none' : 'flex';
+  $('btn-nos').style.display = isDrag ? 'block' : 'none';
+
+  if (isDrag) {
+    $('instructions').innerHTML = '<b>Shift:</b> Gear Up &bull; <b>Ctrl:</b> Gear Down<br><b>Left/Right:</b> Switch Lanes &bull; <b>Space:</b> NOS<br><span style="color:#009966;font-weight:700;">Hold Up at start line to stage RPM!</span>';
+    $('btn-up').textContent = '▲ SHIFT'; $('btn-up').dataset.k = 'Shift';
+    $('btn-down').textContent = '▼ CTRL'; $('btn-down').dataset.k = 'Control';
+  } else {
+    $('instructions').innerHTML = 'Arrow keys or touch buttons to drive.<br>Up to go, down to brake.';
+    $('btn-up').textContent = '▲'; $('btn-up').dataset.k = 'ArrowUp';
+    $('btn-down').textContent = '▼'; $('btn-down').dataset.k = 'ArrowDown';
+  }
+  updateBestDisplay();
+}
+
+function switchTrack(trackId) {
+  currentTrack = trackId;
+  try { localStorage.setItem('coastTrack', trackId); } catch(e){}
+  document.querySelectorAll('#tracks button').forEach(b => b.classList.toggle('active', b.dataset.track === trackId));
+  applyTrack(trackId, { sun, look, roadMat, seaMesh: sea, cliffMesh, gulls });
+  updateBestDisplay();
+}
+
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+document.querySelectorAll('#tracks button').forEach(b => b.onclick = () => switchTrack(b.dataset.track));
+setMode(gameMode);
+switchTrack(currentTrack);
+
+// Sound synthesizer
+let au,master,eg,filt,wg,surf,oscs=[],dragAudio=null;
 function sound(){
-  if(au){au.resume();return}au=new AudioContext();const master=au.createGain();master.gain.value=.5;master.connect(au.destination);
+  if(au){au.resume();return}
+  au=new AudioContext();
+  master=au.createGain();master.gain.value=.5;master.connect(au.destination);
   filt=au.createBiquadFilter();eg=au.createGain();eg.gain.value=0;filt.connect(eg).connect(master);
   for(const k of[1,1.012,.5,.503]){const o=au.createOscillator();o.type='sawtooth';o.connect(filt);o.start();oscs.push([o,k])}
   const b=au.createBuffer(1,au.sampleRate*3,au.sampleRate),c=b.getChannelData(0);for(let i=c.length;i--;)c[i]=Math.random()*2-1;
   const noise=f=>{const s=au.createBufferSource();s.buffer=b;s.loop=true;const l=au.createBiquadFilter();l.type='bandpass';l.frequency.value=f;l.Q.value=.6;const g=au.createGain();g.gain.value=0;s.connect(l).connect(g).connect(master);s.start();return g};
   wg=noise(600);surf=noise(350);
+  dragAudio = createDragAudio(au, master);
 }
 
 const keys={};
-addEventListener('keydown',e=>{if(e.key.startsWith('Arrow')){keys[e.key]=true;e.preventDefault()}});
-addEventListener('keyup',e=>keys[e.key]=false);addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
-document.querySelectorAll('#pad button').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys[b.dataset.k]=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys[b.dataset.k]=false});
-let d=0,off=0,v=0,t=0,racing=false,started=false,best=0,clock=0,lean=0,pitch=0,frames=0,slow=0;
-try{best=+localStorage.getItem('coastBest')||0}catch(e){}
-$('go').onclick=()=>{sound();d=0;off=0;v=0;t=0;racing=started=true;mirror.update(true);look.prev=null;$('msg').style.display='none';$('go').blur()};
+addEventListener('keydown',e=>{
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Shift','Control',' '].includes(e.key)) {
+    if (e.key !== 'F5' && e.key !== 'F12') e.preventDefault();
+  }
+
+  if (gameMode === 'drag' && raceState === 'RACING') {
+    if (e.key === 'Shift') {
+      const rating = powertrain.shiftUp();
+      if (rating && dragAudio) dragAudio.playBOV();
+      if (rating) {
+        for (const s of [-0.6, 0.6]) spray.emit({x: car.position.x+s, y: 0.1, z: car.position.z+1.6}, {x:0, y:0, z: -8}, 0.8);
+      }
+      return;
+    }
+    if (e.key === 'Control') {
+      powertrain.shiftDown();
+      return;
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+      lanes.moveLeft();
+      if (lanes.justShifted && dragAudio) dragAudio.playTireSkid();
+      lanes.justShifted = false;
+      return;
+    }
+    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+      lanes.moveRight();
+      if (lanes.justShifted && dragAudio) dragAudio.playTireSkid();
+      lanes.justShifted = false;
+      return;
+    }
+  }
+
+  keys[e.key] = true;
+});
+
+addEventListener('keyup',e=>keys[e.key]=false);
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+
+// Touch pad setup
+document.querySelectorAll('#pad button').forEach(b=>{
+  b.onpointerdown=e=>{
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    const k = b.dataset.k;
+
+    if (gameMode === 'drag' && raceState === 'RACING') {
+      if (k === 'Shift') {
+        const rating = powertrain.shiftUp();
+        if (rating && dragAudio) dragAudio.playBOV();
+        return;
+      }
+      if (k === 'Control') {
+        powertrain.shiftDown();
+        return;
+      }
+      if (k === 'ArrowLeft') {
+        lanes.moveLeft();
+        if (lanes.justShifted && dragAudio) dragAudio.playTireSkid();
+        lanes.justShifted = false;
+        return;
+      }
+      if (k === 'ArrowRight') {
+        lanes.moveRight();
+        if (lanes.justShifted && dragAudio) dragAudio.playTireSkid();
+        lanes.justShifted = false;
+        return;
+      }
+    }
+
+    keys[k] = true;
+  };
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys[b.dataset.k]=false;
+});
+
+let d=0,off=0,v=0,t=0,racing=false,started=false,clock=0,lean=0,pitch=0,frames=0,slow=0;
+
+$('go').onclick=()=>{
+  sound();
+  d=0;off=0;v=0;t=0;
+  started=true;
+  look.prev=null;
+  mirror.update(true);
+  $('msg').style.display='none';
+  $('go').blur();
+
+  if (gameMode === 'drag') {
+    racing = false;
+    raceState = 'COUNTDOWN';
+    powertrain.reset();
+    lanes.reset();
+    countdown.reset();
+    trafficManager.reset();
+    trafficManager.setVisible(true);
+    countdown.onBeep = freq => { if (dragAudio) dragAudio.playBeep(freq); };
+    $('countdown-banner').style.display = 'block';
+  } else {
+    racing = true;
+    raceState = 'RACING';
+    trafficManager.setVisible(false);
+    $('countdown-banner').style.display = 'none';
+  }
+};
+
 let last=performance.now();
 function loop(now){
   const raw=(now-last)/1000,dt=Math.min(raw,.05);last=now;clock+=dt;
-  const steer=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),grass=Math.abs(off)>HALF-1;
-  if(racing){
-    t+=dt;v+=(keys.ArrowUp?22:keys.ArrowDown?-45:-8)*dt;
-    v=Math.max(0,Math.min(v,grass?16:55));
-    off+=steer*Math.min(v,20)*.6*dt;off-=(curve(d+v*dt)-curve(d))*.6;off=Math.max(-12,Math.min(12,off));
-    d+=v*dt;
-    if(d>=LEN){racing=false;const rec=!best||t<best;if(rec){best=t;try{localStorage.setItem('coastBest',t)}catch(e){}}
-      $('text').innerHTML='Finished in '+t.toFixed(2)+' s<br>'+(rec?'New best time!':'Best: '+best.toFixed(2)+' s');$('go').textContent='Race again';$('msg').style.display=''}
-  }else v=Math.max(0,v-20*dt),d+=v*dt;
-  lean+=(steer*Math.min(v/20,1)*.03-lean)*dt*6;pitch+=((keys.ArrowUp?.012:keys.ArrowDown&&v?-.025:0)-pitch)*dt*6;
-  const x=curve(d)+off,shake=Math.sin(clock*47)*v*(grass?.0009:.00012);
-  car.position.set(x,shake,-d);car.rotation.y=-Math.atan((curve(d+2)-curve(d))/2)-steer*.1;
-  active.obj.rotation.set(-pitch,Math.PI,lean,'YXZ');
-  active.wheels.forEach(w=>w.rotation.x+=v*dt/active.radius);
-  active.tails.forEach((m,i)=>m.emissiveIntensity=active.glow[i]*(keys.ArrowDown?2.2:1));
-  if(grass&&v>3)for(const s of[-.8,.8])spray.emit({x:x+s,y:0,z:-d+1.4},{x:0,y:0,z:-v},Math.min(1,v/16));
+
+  if (gameMode === 'drag') {
+    // === NFSU2 DRAG RACE MODE ===
+    const targetDistance = DRAG_LEN;
+
+    if (raceState === 'COUNTDOWN') {
+      countdown.update(dt);
+      $('countdown-banner').textContent = countdown.getCountDisplay();
+      // Player revs up RPM during countdown
+      powertrain.update(dt, keys.ArrowUp, true, false);
+
+      if (countdown.isGo) {
+        raceState = 'RACING';
+        racing = true;
+        $('countdown-banner').textContent = 'GO!';
+        setTimeout(() => { $('countdown-banner').style.display = 'none'; }, 900);
+
+        // Evaluate launch sweet spot
+        const launch = countdown.evaluateLaunch(powertrain.rpm);
+        if (launch === 'PERFECT') {
+          powertrain.speed += 4.5; // instant jump
+          powertrain.shiftRating = 'PERFECT LAUNCH!';
+          powertrain.ratingTimer = 2.0;
+          if (dragAudio) dragAudio.playBOV();
+        } else if (launch === 'BURNOUT') {
+          powertrain.shiftRating = 'WHEELSPIN!';
+          powertrain.ratingTimer = 1.5;
+          for (const s of [-0.8, 0.8]) spray.emit({x: car.position.x+s, y: 0.1, z: car.position.z+1.4}, {x:0, y:0, z: -10}, 1.2);
+        }
+      }
+    } else if (raceState === 'RACING') {
+      t += dt;
+      // In NFSU2 drag, throttle is automatically pinned (WOT)
+      const isWOT = !powertrain.isBlown;
+      const isNos = keys[' '] || keys.Space;
+      powertrain.update(dt, isWOT, false, isNos);
+      lanes.update(dt);
+      trafficManager.update(dt, curve);
+
+      v = powertrain.speed;
+      d += v * dt;
+
+      // Check civilian collision
+      const hit = trafficManager.checkCollision(d, lanes.xOffset);
+      if (hit) {
+        raceState = 'TOTALED';
+        racing = false;
+        powertrain.speed = 0;
+        if (dragAudio) dragAudio.playCrash();
+        for (let p = 0; p < 12; p++) spray.emit({x: car.position.x, y: 0.5, z: car.position.z}, {x: (Math.random()-0.5)*18, y: rnd(2,6), z: (Math.random()-0.5)*18}, 1.5);
+        setTimeout(() => {
+          $('menu-title').textContent = 'TOTALED!';
+          $('menu-title').style.color = '#ff0033';
+          $('instructions').innerHTML = '<span style="color:#ff0033;font-weight:900;">WRECKED!</span> You crashed into traffic.<br>Use <b>Arrow Left/Right</b> to dodge cars!';
+          $('go').textContent = 'Try Again';
+          $('msg').style.display = '';
+        }, 1500);
+      }
+
+      // Check engine blowout
+      if (powertrain.isBlown) {
+        raceState = 'BLOWN';
+        racing = false;
+        for (const s of [-0.4, 0.4]) spray.emit({x: car.position.x+s, y: 0.8, z: car.position.z-1.2}, {x: 0, y: 3.5, z: -v*0.4}, 1.4);
+        setTimeout(() => {
+          $('menu-title').textContent = 'BLOWN ENGINE!';
+          $('menu-title').style.color = '#ff0033';
+          $('instructions').innerHTML = '<span style="color:#ff0033;font-weight:900;">OVERHEATED!</span> You bounced on redline too long.<br>Shift up before the needle hits the red zone!';
+          $('go').textContent = 'Race Again';
+          $('msg').style.display = '';
+        }, 1500);
+      }
+
+      // Check finish line
+      if (d >= targetDistance) {
+        raceState = 'FINISHED';
+        racing = false;
+        const best = getBest();
+        const isRecord = !best || t < best;
+        if (isRecord) {
+          try { localStorage.setItem(bestKey(), t); } catch(e){}
+        }
+        $('menu-title').textContent = 'RACE FINISHED';
+        $('menu-title').style.color = '#102238';
+        $('instructions').innerHTML = 'Finished in <b>' + t.toFixed(2) + ' s</b><br>' + (isRecord ? '<span style="color:#0e7c5a;font-weight:800;">★ NEW BEST TIME! ★</span>' : 'Best: ' + best.toFixed(2) + ' s');
+        $('go').textContent = 'Race Again';
+        $('msg').style.display = '';
+      }
+    } else {
+      // Stopped or coasting
+      v = Math.max(0, v - 15 * dt);
+      d += v * dt;
+    }
+
+    off = lanes.xOffset;
+    lean = lanes.roll;
+    pitch += (((keys[' '] && powertrain.nosRemaining > 0) ? 0.025 : 0.008) - pitch) * dt * 6;
+
+    // Render Drag HUD
+    if (dragHud) {
+      dragHud.render({
+        rpm: powertrain.rpm,
+        speed: v,
+        gear: powertrain.gear,
+        nos: powertrain.nosRemaining,
+        shiftAlert: powertrain.shiftRating,
+        alertTimer: powertrain.ratingTimer,
+        isTotaled: raceState === 'TOTALED',
+        isBlown: raceState === 'BLOWN',
+        distanceLeft: Math.max(0, targetDistance - d)
+      });
+    }
+
+    // Engine Audio Modulation
+    if (au) {
+      const f = (powertrain.rpm / 60) * 2;
+      for (const [o, k] of oscs) o.frequency.value = f * k;
+      filt.frequency.value = (raceState === 'RACING' || keys.ArrowUp) ? 1700 : 500;
+      let gainVal = (powertrain.rpm > 1050) ? 0.10 : 0.04;
+      if (powertrain.rpm >= 7950) {
+        // Rev limiter flutter stutter
+        gainVal = (Math.sin(clock * 110) > 0) ? 0.10 : 0.01;
+      }
+      eg.gain.value = gainVal;
+      wg.gain.value = (v / 75) ** 2 * 0.5;
+      surf.gain.value = .03 + .06 * Math.max(0, Math.sin(clock * .8));
+    }
+  } else {
+    // === CLASSIC CRUISE MODE ===
+    const steer = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+    const grass = Math.abs(off) > HALF - 1;
+
+    if (racing) {
+      t += dt;
+      v += (keys.ArrowUp ? 22 : keys.ArrowDown ? -45 : -8) * dt;
+      v = Math.max(0, Math.min(v, grass ? 16 : 55));
+      off += steer * Math.min(v, 20) * .6 * dt;
+      off -= (curve(d + v * dt) - curve(d)) * .6;
+      off = Math.max(-12, Math.min(12, off));
+      d += v * dt;
+
+      if (d >= LEN) {
+        racing = false;
+        const best = getBest();
+        const isRecord = !best || t < best;
+        if (isRecord) {
+          try { localStorage.setItem(bestKey(), t); } catch(e){}
+        }
+        $('menu-title').textContent = 'FINISHED';
+        $('menu-title').style.color = '#102238';
+        $('instructions').innerHTML = 'Finished in ' + t.toFixed(2) + ' s<br>' + (isRecord ? '<span style="color:#0e7c5a;font-weight:800;">New best time!</span>' : 'Best: ' + best.toFixed(2) + ' s');
+        $('go').textContent = 'Race Again';
+        $('msg').style.display = '';
+      }
+    } else {
+      v = Math.max(0, v - 20 * dt);
+      d += v * dt;
+    }
+
+    lean += (steer * Math.min(v / 20, 1) * .03 - lean) * dt * 6;
+    pitch += ((keys.ArrowUp ? .012 : keys.ArrowDown && v ? -.025 : 0) - pitch) * dt * 6;
+
+    $('time').textContent = t.toFixed(1) + ' s';
+    $('speed').textContent = Math.round(v * 3.6) + ' km/h';
+    $('left').textContent = Math.max(0, Math.ceil(LEN - d)) + ' m to go';
+
+    if (au) {
+      const gear = Math.min(4, v / 11.5 | 0);
+      const rpm = 1100 + 4200 * (v / 11.5 - gear * .75) / 1.75 + (gear ? 0 : 300);
+      const f = rpm / 60 * 2;
+      for (const [o, k] of oscs) o.frequency.value = f * k;
+      filt.frequency.value = keys.ArrowUp ? 1600 : 450;
+      eg.gain.value = racing ? (keys.ArrowUp ? .09 : .05) : 0;
+      wg.gain.value = (v / 55) ** 2 * .5;
+      surf.gain.value = .04 + .09 * Math.max(0, Math.sin(clock * .8));
+    }
+  }
+
+  // Common vehicle physics and rendering
+  const x = curve(d) + off;
+  const shake = Math.sin(clock * 47) * v * 0.00012;
+  car.position.set(x, shake, -d);
+  car.rotation.y = -Math.atan((curve(d + 2) - curve(d)) / 2) - (gameMode === 'drag' ? lanes.roll * 0.4 : (keys.ArrowRight ? 1 : keys.ArrowLeft ? -1 : 0) * 0.1);
+  active.obj.rotation.set(-pitch, Math.PI, lean, 'YXZ');
+  active.wheels.forEach(w => w.rotation.x += v * dt / active.radius);
+  active.tails.forEach((m, i) => m.emissiveIntensity = active.glow[i] * (keys.ArrowDown ? 2.2 : 1));
+
+  if (Math.abs(off) > HALF - 1 && v > 3) {
+    for (const s of [-0.8, 0.8]) spray.emit({x: x + s, y: 0, z: -d + 1.4}, {x: 0, y: 0, z: -v}, Math.min(1, v / 16));
+  }
   spray.update(dt);
-  nt.offset.set(clock*.35,clock*.2);foam.position.x=Math.sin(clock*.8)*.6;
-  for(const q of gulls){q.a+=dt*.35;q.g.position.set(curve(d+q.z)+10+Math.cos(q.a)*q.r,q.y+Math.sin(q.a*2),-d-q.z+Math.sin(q.a)*q.r);q.g.rotation.y=-q.a;const f=Math.sin(clock*8+q.r)*.4;q.g.children[0].rotation.z=-f;q.g.children[1].rotation.z=f}
-  if(!started){const a=Math.sin(clock*.15)*.9+.5;cam.position.set(x+Math.sin(a)*10,2.2,-d+Math.cos(a)*10);cam.lookAt(x,.7,-d);cam.fov=45}
-  else{cam.position.set(curve(d-9)+off*.8+Math.sin(clock*9)*v*.0006,5,-d+10);cam.lookAt(curve(d+8)+off*.6,1,-d-8);cam.fov=65+v/55*10}
+
+  nt.offset.set(clock * .35, clock * .2);
+  foam.position.x = Math.sin(clock * .8) * .6;
+
+  for (const q of gulls) {
+    q.a += dt * .35;
+    q.g.position.set(curve(d + q.z) + 10 + Math.cos(q.a) * q.r, q.y + Math.sin(q.a * 2), -d - q.z + Math.sin(q.a) * q.r);
+    q.g.rotation.y = -q.a;
+    const f = Math.sin(clock * 8 + q.r) * .4;
+    q.g.children[0].rotation.z = -f;
+    q.g.children[1].rotation.z = f;
+  }
+
+  // Camera positioning
+  if (!started) {
+    const a = Math.sin(clock * .15) * .9 + .5;
+    cam.position.set(x + Math.sin(a) * 10, 2.2, -d + Math.cos(a) * 10);
+    cam.lookAt(x, .7, -d);
+    cam.fov = 45;
+  } else {
+    // Tighter, lower drag camera angle with NOS FOV warp
+    const nosFovBoost = (gameMode === 'drag' && (keys[' '] || keys.Space) && powertrain.nosRemaining > 0) ? 12 : 0;
+    const baseCamY = gameMode === 'drag' ? 4.2 : 5;
+    const baseCamZ = gameMode === 'drag' ? 9.2 : 10;
+    cam.position.set(curve(d - 9) + off * .8 + Math.sin(clock * 9) * v * .0006, baseCamY, -d + baseCamZ);
+    cam.lookAt(curve(d + 8) + off * .6, 1, -d - 8);
+    cam.fov = 65 + (v / 65) * 12 + nosFovBoost;
+  }
   cam.updateProjectionMatrix();
-  look.o.blur=v>15?.45*v/55:0;look.sharp(car);
-  sun.follow(car.position);mirror.update();
-  if(au){const gear=Math.min(4,v/11.5|0),rpm=1100+4200*(v/11.5-gear*.75)/1.75+(gear?0:300),f=rpm/60*2;
-    for(const[o,k]of oscs)o.frequency.value=f*k;filt.frequency.value=keys.ArrowUp?1600:450;
-    eg.gain.value=racing?(keys.ArrowUp?.09:.05):0;wg.gain.value=(v/55)**2*.5;surf.gain.value=.04+.09*Math.max(0,Math.sin(clock*.8))}
-  $('time').textContent=t.toFixed(1)+' s';$('speed').textContent=Math.round(v*3.6)+' km/h';$('left').textContent=Math.max(0,Math.ceil(LEN-d))+' m to go';
+
+  look.o.blur = v > 15 ? .45 * v / 55 : 0;
+  look.sharp(car);
+  sun.follow(car.position);
+  mirror.update();
   look.render();
-  if(clock>2){frames++;slow+=raw;if(frames===90){if(slow/90>1/45){if(ratio>1){ratio=Math.max(1,ratio-.25);ren.setPixelRatio(ratio);fit()}else look.o.steps=8}frames=slow=0}}
+
+  if (clock > 2) {
+    frames++;
+    slow += raw;
+    if (frames === 90) {
+      if (slow / 90 > 1 / 45) {
+        if (ratio > 1) { ratio = Math.max(1, ratio - .25); ren.setPixelRatio(ratio); fit(); }
+        else look.o.steps = 8;
+      }
+      frames = slow = 0;
+    }
+  }
+
   requestAnimationFrame(loop);
 }
-window.game={look,car};
-mirror.update(true);requestAnimationFrame(loop);
-$('go').disabled=false;$('go').textContent='Start race';
+
+window.game = { look, car, powertrain, lanes, trafficManager };
+mirror.update(true);
+requestAnimationFrame(loop);
+$('go').disabled = false;
+$('go').textContent = 'Start Race';
