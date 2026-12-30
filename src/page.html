@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Coast Run & NFSU2 Drag Race</title>
+<title>Drag Cruise</title>
 <meta name="description" content="Realistic 3D coastal racing game featuring classic cruise and authentic Need for Speed Underground 2-style drag race mode with manual transmission, launch staging, and traffic dodging.">
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#101622;font:600 16px system-ui,sans-serif;color:#10304a;touch-action:none;user-select:none;-webkit-user-select:none}
-canvas{display:block}
+html,body{margin:0;height:100%;overflow:hidden;background:#101622;font:600 16px system-ui,sans-serif;color:#10304a;user-select:none;-webkit-user-select:none}
+canvas{display:block;touch-action:none}
 
 /* Minimal top bar for classic mode */
 #hud{color:#fff;letter-spacing:.04em;text-shadow:0 1px 4px #000a;position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 0;display:flex;justify-content:space-between;font-size:18px;font-variant-numeric:tabular-nums;z-index:5}
@@ -44,20 +44,124 @@ canvas{display:block}
 #go:active{transform:scale(0.98)}
 
 /* Mobile Touch Pad */
-#pad{position:fixed;left:0;right:0;bottom:0;padding:0 16px calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;justify-content:space-between;z-index:15;pointer-events:none}
+#pad{position:fixed;left:0;right:0;bottom:0;padding:0 16px calc(env(safe-area-inset-bottom,0px) + 16px);display:none;justify-content:space-between;z-index:15;pointer-events:none}
+@media (pointer:coarse){#pad{display:flex}}
 #pad div{display:flex;gap:10px;pointer-events:auto}
 #pad button{width:64px;height:64px;border:0;border-radius:50%;background:rgba(255,255,255,0.85);backdrop-filter:blur(6px);color:#10304a;font-size:22px;font-weight:800;box-shadow:0 4px 14px rgba(0,0,0,0.25);transition:transform .1s,background .1s}
 #pad button:active{transform:scale(0.92);background:#fff}
 #btn-nos{background:#00d0ff !important;color:#fff !important;box-shadow:0 0 16px rgba(0,208,255,0.6) !important}
+#race-menu{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);z-index:21;border:1px solid #ffffff66;border-radius:8px;padding:7px 14px;background:#102238cc;color:white;font:700 13px system-ui;display:none}
+#start-lights{position:fixed;top:48px;left:50%;transform:translateX(-50%);z-index:24;background:#101b2be8;color:white;border:1px solid #54708b;border-radius:12px;padding:8px 16px;text-align:center;font-size:12px;letter-spacing:.08em}
+#start-lights[hidden],#results[hidden]{display:none}
+.tree-lamps{display:flex;gap:9px;justify-content:center;margin:5px}
+.tree-lamps i{width:19px;height:19px;border-radius:50%;background:#344255;border:1px solid #697788}
+.tree-lamps i.on{background:#ffae26;box-shadow:0 0 12px #ff9b22}
+.tree-lamps i.stage.on{background:#b9ebff;box-shadow:0 0 10px #7fdfff}
+.tree-lamps i.green.on{background:#36f78b;box-shadow:0 0 12px #36f78b}
+#launch-now{border:0;border-radius:6px;background:#344b62;color:white;padding:4px 8px;font-weight:700}
+#results{position:fixed;z-index:35;left:50%;top:50%;transform:translate(-50%,-50%);width:min(390px,88vw);max-height:82dvh;overflow:auto;touch-action:pan-y;background:#f5f8fc;color:#17283b;border-radius:16px;padding:20px;box-shadow:0 14px 45px #0009;text-align:center}
+#results h2{margin:0;color:#17334c}#results[data-outcome=win] h2{color:#08774d}#results[data-outcome=failed] h2{color:#bc3028}
+#results table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px}
+#results td,#results th{padding:5px;border-bottom:1px solid #d1dce7;text-align:left}
+.result-stats,.result-reward{font-size:13px;margin:8px 0}.result-reward{color:#08774d;font-weight:800}
+#results button{border:0;border-radius:8px;background:#17334c;color:white;padding:9px 10px;font-weight:700}
+#difficulty,#start-lane{width:100%;padding:7px;border-radius:8px;border:1px solid #b9c8d7;background:#f0f4f8;color:#17334c}
+#progress{font-size:12px;color:#08774d;margin:6px 0}
+#pad button.pressed{background:#70d9ff;color:#102238;transform:scale(.94)}
+#pad #btn-nos.pressed{background:#0078bd !important;box-shadow:0 0 22px #00d0ff !important}
+#msg{max-height:85dvh;overflow:auto;touch-action:pan-y}
+/* Shared release styling */
+:root{color-scheme:dark;--panel:#101c2bea;--line:#304459;--ink:#e8f1fa;--muted:#a6bbcf;--accent:#55d9f5}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#101622}
+#msg,#results,#pause-panel,#loading{box-sizing:border-box;color:var(--ink);background:var(--panel);border:1px solid var(--line);box-shadow:0 18px 60px #0008;backdrop-filter:blur(14px)}
+#msg{width:min(400px,92vw);padding:22px;text-align:left;border-radius:18px}
+#msg h2,#results h2,#pause-panel h2{color:var(--ink);font-size:25px;letter-spacing:.045em;margin:0 0 14px}
+#msg .eyebrow{color:var(--accent);font-size:10px;letter-spacing:.18em;font-weight:800;margin-bottom:4px}
+.menu-label{color:var(--muted);letter-spacing:.12em;font-size:10px}
+.btn-group button,#difficulty,#start-lane{background:#192a3c;color:var(--ink);border:1px solid #385068;border-radius:9px}
+.btn-group button{min-height:38px}
+.btn-group button.active,.btn-group button[aria-pressed=true]{background:#21465a;border-color:var(--accent);color:#c7f6ff;box-shadow:inset 0 0 0 1px #55d9f555}
+#instructions{background:#17283b;color:#c0d0df;border:1px solid #293d51}
+#instructions span,#best-time,#progress,.result-reward{color:#72e6be !important}
+#go{background:#e75a37;box-shadow:0 4px 16px #e75a3755;min-height:44px}
+#go:hover{background:#f36b49}
+#results{width:min(410px,92vw);border-radius:18px}
+#results td,#results th{border-color:#304459}
+#results[data-outcome=win] h2{color:#72e6be}#results[data-outcome=failed] h2{color:#ff8c80}
+#hud{font-size:15px;letter-spacing:.06em}
+#race-menu,#audio-toggle{background:#101c2be8;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font:700 12px system-ui}
+#audio-toggle{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:12px;z-index:32}
+#loading,#pause-panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:60;width:min(360px,90vw);padding:22px;border-radius:16px;text-align:center}
+#loading{z-index:80}
+#loading[hidden],#pause-panel[hidden],#msg[hidden]{display:none}
+#loading p,#pause-panel p{color:var(--muted);font-size:14px}
+#loading button,#pause-panel button{border:1px solid var(--line);background:#21465a;color:var(--ink);border-radius:9px;padding:10px 14px;font-weight:700}
+.load-bar{height:4px;background:#26384c;border-radius:4px;overflow:hidden}
+.load-bar::after{content:"";display:block;height:100%;width:40%;background:var(--accent);animation:load 1.2s ease-in-out infinite alternate}
+@keyframes load{to{transform:translateX(150%)}}
+body:not(.playing) #pad,body.paused #pad{display:none}
+body.paused #race-menu{display:none !important}
+@media (min-width:900px) and (min-height:600px){#msg{left:clamp(20px,4vw,70px);transform:translateY(-50%)}}
+@media (max-width:680px),(pointer:coarse){
+  #pad{padding:0 8px calc(env(safe-area-inset-bottom,0px) + 8px);gap:4px}
+  #pad div{gap:4px}#pad button{width:clamp(44px,12vw,58px);height:clamp(44px,12vw,58px);font-size:14px;touch-action:none}
+  #pad-right{display:grid;grid-template-columns:repeat(3,auto)}
+  #msg{padding:15px;max-height:84dvh}
+  #audio-toggle{right:auto;left:6px;top:42px;padding:6px}
+  #drag-hud{top:8px;right:6px;bottom:auto;transform:scale(.43);transform-origin:top right}
+  #start-lights{top:42px;left:36%;padding:5px 8px}
+  #countdown-banner{font-size:46px}
+}
+@media (max-height:500px) and (orientation:landscape){
+  #msg{padding:10px 16px;max-height:86dvh}
+  #start-lights{top:8px;left:31%}
+  #drag-hud{transform:scale(.4)}
+}
 </style>
 </head>
 <body>
+<div id="loading" role="status" aria-live="polite">
+  <h2>Drag Cruise</h2><p id="load-status">Preparing the race engine…</p>
+  <div class="load-bar"></div>
+  <button id="load-retry" hidden onclick="location.reload()">Retry</button>
+</div>
+<script>
+function reportLoadError(){
+  const panel=document.getElementById('loading');
+  if(!panel || panel.hidden)return;
+  document.getElementById('load-status').textContent='The game could not start. Check WebGL support and retry.';
+  panel.querySelector('.load-bar').hidden=true;
+  document.getElementById('load-retry').hidden=false;
+}
+window.addEventListener('error',reportLoadError);
+window.addEventListener('unhandledrejection',reportLoadError);
+</script>
 <div id="hud"><span id="time"></span><span id="speed"></span><span id="left"></span></div>
 <canvas id="drag-hud"></canvas>
 <div id="countdown-banner"></div>
+<button id="race-menu" aria-label="Pause race">Pause · Esc</button>
+<button id="audio-toggle" aria-label="Mute audio" aria-pressed="false">Sound on</button>
+<section id="pause-panel" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
+  <h2 id="pause-title">Race paused</h2><p id="pause-reason">Take your time.</p>
+  <button id="resume-race">Resume</button> <button id="quit-race">Return to menu</button>
+</section>
+<div id="start-lights" hidden>
+  <div class="tree-phase">PRE-STAGE</div>
+  <div class="tree-lamps"><i class="stage"></i><i class="stage"></i><i></i><i></i><i class="green"></i></div>
+  <button id="launch-now">Launch · Enter</button>
+</div>
+<section id="results" hidden>
+  <h2>Race complete</h2><div class="result-summary"></div>
+  <table><thead><tr><th>Place</th><th>Driver</th><th>Time</th></tr></thead><tbody></tbody></table>
+  <div class="result-stats"></div><div class="result-reward"></div>
+  <div class="btn-group">
+    <button data-action="again">Race Again</button><button data-action="menu">Menu</button><button data-action="track">Change Track</button>
+  </div>
+</section>
 
-<div id="msg">
-  <h2 id="menu-title">COAST RUN</h2>
+<div id="msg" hidden>
+  <div class="eyebrow">ARCADE RACING</div>
+  <h2 id="menu-title">Drag Cruise</h2>
 
   <!-- Mode Selector -->
   <div class="menu-section">
@@ -68,6 +172,18 @@ canvas{display:block}
     </div>
   </div>
 
+  <div class="menu-section" id="difficulty-section">
+    <div class="menu-label">Opponent difficulty</div>
+    <select id="difficulty" aria-label="Opponent difficulty">
+      <option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option>
+    </select>
+    <label for="start-lane" class="menu-label">Starting lane</label>
+    <select id="start-lane" aria-label="Starting lane">
+      <option value="0">Lane 1</option><option value="1">Lane 2</option>
+      <option value="2">Lane 3</option><option value="3">Lane 4</option>
+    </select>
+    <div id="progress"></div>
+  </div>
   <!-- Track Selector -->
   <div class="menu-section">
     <div class="menu-label">Track</div>
@@ -80,10 +196,16 @@ canvas{display:block}
 
   <!-- Car Selector -->
   <div class="menu-section">
-    <div class="menu-label">Car</div>
+    <div class="menu-label">Garage</div>
     <div id="cars" class="btn-group">
       <button aria-pressed="true">Red Coupe</button>
       <button>Raijin S92</button>
+    </div>
+    <div class="menu-label" style="margin-top:8px">Paint finish</div>
+    <div id="paint-options" class="btn-group" aria-label="Paint finish">
+      <button data-paint="factory" aria-pressed="true">Factory</button>
+      <button data-paint="ice">Ice Blue</button>
+      <button data-paint="ember">Ember</button>
     </div>
   </div>
 
@@ -100,7 +222,9 @@ canvas{display:block}
   <div id="pad-right">
     <button id="btn-down" data-k="Control" aria-label="Brake or Gear Down">▼</button>
     <button id="btn-up" data-k="Shift" aria-label="Accelerate or Gear Up">▲</button>
-    <button id="btn-nos" data-k=" " aria-label="Nitrous Boost" style="display:none;font-size:16px;">NOS</button>
+    <button id="btn-nos" data-k=" " aria-label="Hold boost" style="display:none;font-size:13px;">BOOST</button>
+    <button id="btn-stage" data-k="ArrowUp" aria-label="Hold throttle to stage" style="display:none;font-size:13px;">REV</button>
+    <button id="btn-brake" data-k="ArrowDown" aria-label="Brake" style="display:none;font-size:13px;">BRK</button>
   </div>
 </div>
 </body>

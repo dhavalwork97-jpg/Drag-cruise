@@ -22,7 +22,7 @@ export const GEAR_ACCELS = [
   3.2     // Gear 6
 ];
 
-export function createPowertrain() {
+export function createPowertrain({acceleration=1}={}) {
   return {
     gear: 1,
     rpm: 1000,
@@ -89,7 +89,7 @@ export function createPowertrain() {
       this.nosRemaining = 100;
     },
 
-    update(dt, isWOT, isStaging, nosActive) {
+    update(dt, isWOT, isStaging, nosActive, braking=false) {
       if (this.ratingTimer > 0) this.ratingTimer -= dt;
       if (this.torqueModTimer > 0) {
         this.torqueModTimer -= dt;
@@ -125,14 +125,16 @@ export function createPowertrain() {
       }
 
       const maxSpeed = GEAR_LIMITS_MS[this.gear];
-      let accel = GEAR_ACCELS[this.gear] * this.torqueModifier;
+      let accel = GEAR_ACCELS[this.gear] * this.torqueModifier * acceleration;
 
-      if (nosActive && this.nosRemaining > 0 && this.gear >= 2) {
+      if (isWOT && !braking && nosActive && this.nosRemaining > 0) {
         accel += 32.0; // intense NOS surge
         this.nosRemaining = Math.max(0, this.nosRemaining - 28 * dt);
       }
 
-      if (isWOT) {
+      if (braking) {
+        this.speed = Math.max(0, this.speed - 35 * dt);
+      } else if (isWOT) {
         this.speed = Math.min(maxSpeed, this.speed + accel * dt);
       } else {
         this.speed = Math.max(0, this.speed - 10 * dt);
@@ -145,7 +147,8 @@ export function createPowertrain() {
       // Check redline bounce and engine blowout
       if (this.rpm >= 7950) {
         this.rpm = 8000 + (Math.sin(performance.now() * 0.05) * 180);
-        this.redlineTimer += dt;
+        // Sixth gear has no higher ratio. The limiter protects the engine.
+        this.redlineTimer = this.gear===6 ? 0 : this.redlineTimer + dt;
         if (this.redlineTimer > 2.8) {
           this.isBlown = true;
           this.shiftRating = 'BLOWN';

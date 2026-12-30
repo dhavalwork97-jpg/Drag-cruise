@@ -26,6 +26,38 @@ add((x, y, z) => Math.max(solid(x, y, z) + .042, .88 - y > 0 ? -1 : y - .80), ma
 .03); // dark inside the gaps, grille and arches
 add((x, y, z) => Math.max(lampF(x, y, z), solid(x, y, z) + .010), mats.lampFront, .012, [-.85, .5, 1.5], [.85, .72, 2.3]); add((x, y, z) => Math.max(lampR(x, y, z), solid(x, y, z) + .008), mats.lampRear, .012, [-.8, .7, -2.35], [.8, .83, -1.9]);
 const M = (geo, mat, x, y, z, p = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; p.add(m); return m; };
+// Aero parts and lamp optics sit outside the sculpted shell.
+for (const s of [-1, 1]) {
+  const skirt = M(new THREE.BoxGeometry(.14, .075, 1.8), mats.paint, s*.86, .20, 0);
+  skirt.rotation.z = s*.12;
+  M(new THREE.BoxGeometry(.04, .055, 1.75), mats.black, s*.925, .17, 0);
+  const strut = M(new THREE.BoxGeometry(.055, .22, .12), mats.black, s*.52, 1.00, -1.91);
+  strut.rotation.x = -.22;
+  M(new THREE.BoxGeometry(.035, .16, .34), mats.paint, s*.82, 1.13, -1.94);
+  for (let n=0;n<3;n++) {
+    const optic=M(new THREE.CylinderGeometry(.032,.032,.022,16).rotateX(Math.PI/2),
+      mats.lampFront,s*(.47+n*.105),.605,2.13-n*.015);
+    M(new THREE.TorusGeometry(.034,.005,6,18),mats.chrome,optic.position.x,optic.position.y,optic.position.z+.012);
+  }
+  for(let n=0;n<3;n++) {
+    const fin=M(new THREE.BoxGeometry(.12,.009,.14),mats.black,s*.74,.30+n*.055,2.09);
+    fin.rotation.y=s*.16;
+  }
+}
+const wing=M(new THREE.BoxGeometry(1.68,.045,.30),mats.paint,0,1.13,-1.95);
+wing.rotation.x=-.09;
+for(let i=-6;i<=6;i++) M(new THREE.BoxGeometry(.008,.13,.024),mats.black,i*.08,.33,2.115);
+for(const s of [-1,1]) {
+  const seat=M(new THREE.BoxGeometry(.32,.44,.15),mats.black,s*.35,.91,-.45);
+  seat.rotation.x=-.18;
+  M(new THREE.BoxGeometry(.32,.10,.44),mats.black,s*.35,.68,-.27);
+  M(new THREE.BoxGeometry(.19,.13,.12),mats.black,s*.35,1.16,-.49);
+}
+M(new THREE.BoxGeometry(1.25,.12,.25),mats.black,0,.89,.52);
+for(const A of AXLE) for(const s of [-1,1]) {
+  const caliper=M(new THREE.BoxGeometry(.055,.115,.065),mats.paint,s*.835,WHEEL_R,A-.125);
+  caliper.rotation.x=-.25;
+}
 for (const s of [-1, 1]) { add((x, y, z) => smin(ell(x - s * .98, y - .965, z - .50, .115, .062, .085), caps(x, y, z, [s * .78, .90, .50], [s * .92, .945, .50], .018, .02), .02), mats.paint, .012, [s > 0 ? .74 : -1.12, .85, .38], [s > 0 ? 1.12 : -.74, 1.05, .62]); const pipe = M(new THREE.TorusGeometry(.045, .008, 10, 28), mats.chrome, s * .46, .27, -2.17); pipe.scale.x = 1.35; for (let k = 0; k < 4; k++) M(new THREE.BoxGeometry(.012, .07, .16), mats.black, s * (.07 + k * .10), .235, -2.03); }
 const seam = (pts, r = .0042) => { const q = []; for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 10; k++) { const p = pts[i].map((v, a) => mix(v, pts[i + 1][a], k / 10)); for (let n = 0; n < 8; n++) { const e = .004, [x, y, z] = p, d = solid(x, y, z), a = solid(x + e, y, z) - solid(x - e, y, z), b = solid(x, y + e, z) - solid(x, y - e, z), c = solid(x, y, z + e) - solid(x, y, z - e), l = Math.hypot(a, b, c) || 1; p[0] -= a / l * d; p[1] -= b / l * d; p[2] -= c / l * d; } q.push(new THREE.Vector3(...p)); } M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q), q.length * 2, r, 5), mats.black, 0, 0, 0); }; // a dark line laid onto the body: door gaps, bonnet, boot
 for (const s of [-1, 1]) { seam([[s, .89, .70], [s, .60, .66], [s, .30, .62], [s, .24, .52], [s, .24, -.36], [s, .30, -.46], [s, .60, -.52], [s, .90, -.50]]); seam([[s * .70, .92, .78], [s * .69, .85, 1.3], [s * .60, .72, 1.85], [s * .45, .66, 2.0]]); seam([[s * .60, 1, -1.62], [s * .62, .95, -1.85], [s * .62, .84, -2.15]]); M(new THREE.CapsuleGeometry(.009, .13, 4, 10).rotateX(Math.PI / 2), mats.paint, s * .878, .765, -.32); }

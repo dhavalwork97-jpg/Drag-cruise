@@ -1,95 +1,40 @@
-/**
- * Procedural Web Audio Sound Synthesizer for NFSU2 Drag Mode
- */
-
-export function createDragAudio(audioCtx, masterGain) {
-  if (!audioCtx) return null;
-
+/** Short synthesized race cues share one noise buffer per audio context. */
+export function createDragAudio(ctx,master) {
+  if(!ctx) return null;
+  const noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.8),ctx.sampleRate);
+  const data=noise.getChannelData(0);
+  for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+  const last=new Map();
+  function allowed(key,gap) {
+    if(ctx.state!=='running' || ctx.currentTime-(last.get(key)??-Infinity)<gap) return false;
+    last.set(key,ctx.currentTime);return true;
+  }
+  function tone(freq,duration,delay=0,volume=.16) {
+    const start=ctx.currentTime+delay,osc=ctx.createOscillator(),gain=ctx.createGain();
+    osc.type='sine';osc.frequency.value=freq;
+    gain.gain.setValueAtTime(volume,start);
+    gain.gain.exponentialRampToValueAtTime(.001,start+duration);
+    osc.connect(gain).connect(master);
+    osc.onended=()=>{osc.disconnect();gain.disconnect();};
+    osc.start(start);osc.stop(start+duration);
+  }
+  function burst(key,gap,duration,type,from,to,volume,q) {
+    if(!allowed(key,gap)) return;
+    const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),now=ctx.currentTime;
+    source.buffer=noise;filter.type=type;filter.Q.value=q;
+    filter.frequency.setValueAtTime(from,now);
+    filter.frequency.exponentialRampToValueAtTime(to,now+duration);
+    gain.gain.setValueAtTime(volume,now);
+    gain.gain.exponentialRampToValueAtTime(.001,now+duration);
+    source.connect(filter).connect(gain).connect(master);
+    source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};
+    source.start(now);source.stop(now+duration);
+  }
   return {
-    playBeep(freq = 440, duration = 0.15) {
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-      osc.connect(gain).connect(masterGain);
-      osc.start();
-      osc.stop(audioCtx.currentTime + duration);
-    },
-
-    playBOV() {
-      // Turbo Blow-Off Valve (BOV "psshh" / flutter)
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const bufferSize = audioCtx.sampleRate * 0.35;
-      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-
-      const noise = audioCtx.createBufferSource();
-      noise.buffer = buffer;
-
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(2400, audioCtx.currentTime);
-      filter.frequency.exponentialRampToValueAtTime(600, audioCtx.currentTime + 0.3);
-      filter.Q.value = 1.8;
-
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
-
-      noise.connect(filter).connect(gain).connect(masterGain);
-      noise.start();
-    },
-
-    playCrash() {
-      // Impact crunch on vehicle collision
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const bufferSize = audioCtx.sampleRate * 0.8;
-      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.2));
-
-      const noise = audioCtx.createBufferSource();
-      noise.buffer = buffer;
-
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = 800;
-
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.7, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.8);
-
-      noise.connect(filter).connect(gain).connect(masterGain);
-      noise.start();
-    },
-
-    playTireSkid() {
-      // Tire chirp on lane snap
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const bufferSize = audioCtx.sampleRate * 0.18;
-      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
-
-      const noise = audioCtx.createBufferSource();
-      noise.buffer = buffer;
-
-      const filter = audioCtx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(1200, audioCtx.currentTime);
-      filter.frequency.linearRampToValueAtTime(800, audioCtx.currentTime + 0.18);
-      filter.Q.value = 3.5;
-
-      const gain = audioCtx.createGain();
-      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
-
-      noise.connect(filter).connect(gain).connect(masterGain);
-      noise.start();
-    }
+    playBeep(freq=440,duration=.15){if(allowed('beep',.08))tone(freq,duration);},
+    playBOV(){burst('bov',.22,.35,'bandpass',2400,600,.26,1.8);},
+    playCrash(){burst('crash',.8,.8,'lowpass',1100,180,.48,.7);},
+    playTireSkid(){burst('skid',.25,.18,'bandpass',1200,800,.16,3.5);},
+    playFinish(won){if(allowed('finish',1)){tone(660,.16);tone(won?880:550,.28,.17);}}
   };
 }

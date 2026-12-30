@@ -3,8 +3,9 @@
  */
 
 import { LANE_OFFSETS } from './lanes.js';
+import { sweptOverlap } from './race-manager.js';
 
-export function createTrafficManager(THREE = null, scene = null) {
+export function createTrafficManager(THREE = null, scene = null, offsets=LANE_OFFSETS) {
   const manager = {
     vehicles: [],
     meshes: [],
@@ -23,9 +24,10 @@ export function createTrafficManager(THREE = null, scene = null) {
         { lane: 2, d: 910, speed: 15.0, color: 0x883322 }  // Maroon Wagon
       ];
 
-      this.vehicles = layout.map(item => ({
-        lane: item.lane,
+      this.vehicles = layout.map((item,i) => ({
+        lane: offsets.length===4 ? [1,2,3,0,2,1][i] : item.lane,
         d: item.d,
+        prevD:item.d,
         initD: item.d,
         speed: item.speed,
         color: item.color
@@ -47,18 +49,24 @@ export function createTrafficManager(THREE = null, scene = null) {
         const group = new THREE.Group();
 
         // Main vehicle body
-        const bodyGeo = new THREE.BoxGeometry(1.85, 0.65, 3.8);
+        const bodyGeo = new THREE.BoxGeometry(1.85, 0.65, 3.65+(v.color%3)*.18);
         const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat(v.color));
         bodyMesh.position.y = 0.6;
         bodyMesh.castShadow = true;
         group.add(bodyMesh);
 
         // Cabin / Roof
-        const cabinGeo = new THREE.BoxGeometry(1.5, 0.55, 1.9);
+        const cabinGeo = new THREE.BoxGeometry(1.5, 0.55, 1.65+(v.color%5)*.15);
         const cabinMesh = new THREE.Mesh(cabinGeo, glassMat);
         cabinMesh.position.set(0, 1.15, -0.2);
         cabinMesh.castShadow = true;
         group.add(cabinMesh);
+        const roof=new THREE.Mesh(new THREE.BoxGeometry(1.49,.08,1.65+(v.color%5)*.15),bodyMat(v.color));
+        roof.position.set(0,1.44,-.2);group.add(roof);
+        for(const s of [-1,1]) {
+          const mirror=new THREE.Mesh(new THREE.BoxGeometry(.18,.12,.22),bodyMat(v.color));
+          mirror.position.set(s*.96,1,-.65);group.add(mirror);
+        }
 
         // Glowing red taillights
         for (const s of [-0.65, 0.65]) {
@@ -89,6 +97,7 @@ export function createTrafficManager(THREE = null, scene = null) {
       this.isTotaled = false;
       for (let i = 0; i < this.vehicles.length; i++) {
         this.vehicles[i].d = this.vehicles[i].initD;
+        this.vehicles[i].prevD = this.vehicles[i].initD;
       }
     },
 
@@ -101,10 +110,10 @@ export function createTrafficManager(THREE = null, scene = null) {
     update(dt, curve = null) {
       for (let i = 0; i < this.vehicles.length; i++) {
         const v = this.vehicles[i];
-        v.d += v.speed * dt;
+        v.prevD=v.d;v.d += v.speed * dt;
 
         if (this.meshes[i] && curve) {
-          const laneX = LANE_OFFSETS[v.lane];
+          const laneX = offsets[v.lane];
           const roadX = curve(v.d);
           const y = 0.0;
           this.meshes[i].position.set(roadX + laneX, y, -v.d);
@@ -118,7 +127,7 @@ export function createTrafficManager(THREE = null, scene = null) {
 
     checkCollision(playerD, playerOffset) {
       for (const v of this.vehicles) {
-        const laneX = LANE_OFFSETS[v.lane];
+        const laneX = offsets[v.lane];
         const distZ = Math.abs(playerD - v.d);
         const distX = Math.abs(playerOffset - laneX);
 
@@ -129,6 +138,19 @@ export function createTrafficManager(THREE = null, scene = null) {
         }
       }
       return null;
+    },
+
+    hitAt(d0,d1,x0,x1) {
+      return this.vehicles.find(v=>sweptOverlap(x0-offsets[v.lane],x1-offsets[v.lane],
+        d0-v.prevD,d1-v.d,1.6,3.8)) || null;
+    },
+
+    ahead(d,x,speed) {
+      return this.vehicles.some(v=>Math.abs(x-offsets[v.lane])<1.6 && v.d>d &&
+        speed>v.speed+1 && v.d-d < 9+(speed-v.speed)**2/55);
+    },
+    occupied(d,x) {
+      return this.vehicles.some(v=>Math.abs(x-offsets[v.lane])<1.6 && Math.abs(v.d-d)<3.8);
     }
   };
 

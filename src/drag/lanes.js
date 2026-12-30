@@ -4,12 +4,12 @@
 
 export const LANE_OFFSETS = [-3.5, 0, 3.5];
 
-export function createLaneController() {
+export function createLaneController(offsets=LANE_OFFSETS,start=Math.floor(offsets.length/2)) {
   return {
-    currentLane: 1, // 0: Left, 1: Center, 2: Right
-    targetX: 0,
-    xOffset: 0,
-    prevX: 0,
+    currentLane: start,
+    targetX: offsets[start],
+    xOffset: offsets[start],
+    prevX: offsets[start],
     roll: 0,
     yaw: 0,
     justShifted: false,
@@ -17,24 +17,25 @@ export function createLaneController() {
     moveLeft() {
       if (this.currentLane > 0) {
         this.currentLane--;
-        this.targetX = LANE_OFFSETS[this.currentLane];
+        this.targetX = offsets[this.currentLane];
         this.justShifted = true;
       }
     },
 
     moveRight() {
-      if (this.currentLane < 2) {
+      if (this.currentLane < offsets.length-1) {
         this.currentLane++;
-        this.targetX = LANE_OFFSETS[this.currentLane];
+        this.targetX = offsets[this.currentLane];
         this.justShifted = true;
       }
     },
 
-    reset() {
-      this.currentLane = 1;
-      this.targetX = 0;
-      this.xOffset = 0;
-      this.prevX = 0;
+    reset(lane=start) {
+      lane=Math.max(0,Math.min(offsets.length-1,lane));
+      this.currentLane = lane;
+      this.targetX = offsets[lane];
+      this.xOffset = offsets[lane];
+      this.prevX = offsets[lane];
       this.roll = 0;
       this.yaw = 0;
       this.justShifted = false;
