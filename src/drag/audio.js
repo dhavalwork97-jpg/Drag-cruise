@@ -35,6 +35,13 @@ export function createDragAudio(ctx,master) {
     playBOV(){burst('bov',.22,.35,'bandpass',2400,600,.26,1.8);},
     playCrash(){burst('crash',.8,.8,'lowpass',1100,180,.48,.7);},
     playTireSkid(){burst('skid',.25,.18,'bandpass',1200,800,.16,3.5);},
+    playShift(rating='GOOD'){
+      if(!allowed('shift',.08))return;
+      if(rating==='PERFECT'){burst('bov',.12,.22,'bandpass',2600,720,.24,2.1);tone(780,.08,0,.15);}
+      else if(rating==='EARLY'){tone(210,.09,0,.12);}
+      else {burst('shiftthump',.08,.09,'lowpass',480,140,.22,1.1);}
+    },
+    playBoostStart(){if(allowed('boost',.35))burst('boost',.35,.28,'bandpass',600,2600,.18,1.5);},
     playNearMiss(combo=1){if(allowed('nearMiss',.14)){const base=520+Math.min(4,Math.max(1,combo))*110;tone(base,.09,0,.18);tone(base*1.25,.14,.06,.16);}},
     playFinish(won){if(allowed('finish',1)){tone(660,.16);tone(won?880:550,.28,.17);}}
   };

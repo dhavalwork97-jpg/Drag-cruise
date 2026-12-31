@@ -126,6 +126,13 @@ body.paused #race-menu{display:none !important}
 .swatch-row{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
 .swatch-row button{flex:1;min-width:56px;font:inherit;font-size:11px;font-weight:700;padding:5px 4px;border:1px solid #385068;border-radius:7px;background:#192a3c;color:var(--ink);cursor:pointer}
 .swatch-row button[aria-pressed=true]{background:#21465a;border-color:var(--accent);color:#c7f6ff;box-shadow:inset 0 0 0 1px #55d9f555}
+#race-strip{position:fixed;left:16px;bottom:20px;z-index:20;pointer-events:none;display:none;align-items:center;gap:10px;background:rgba(7,12,22,.82);border:1px solid rgba(85,217,245,.34);backdrop-filter:blur(8px);padding:8px 12px;border-radius:12px;color:#e8f6ff;font-variant-numeric:tabular-nums;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#pos-badge{font-size:18px;font-weight:900;letter-spacing:.03em;color:#00f0ff;text-shadow:0 0 12px rgba(0,240,255,.55);min-width:44px}
+#combo-badge{font-size:12px;font-weight:900;padding:3px 8px;border-radius:999px;background:linear-gradient(135deg,#00ffaa,#00c8ff);color:#06121c;letter-spacing:.05em}
+#combo-badge[hidden]{display:none}
+.prog-track{width:130px;height:6px;background:rgba(255,255,255,.14);border-radius:99px;overflow:hidden;position:relative}
+#prog-fill{height:100%;width:0%;background:linear-gradient(90deg,#00f0ff,#ff2bd6);border-radius:99px;box-shadow:0 0 10px #00f0ff}
+@media (max-width:680px){#race-strip{left:8px;top:calc(env(safe-area-inset-top,0px) + 78px);bottom:auto;padding:5px 9px;gap:7px}.prog-track{width:76px}#pos-badge{font-size:14px;min-width:34px}}
 </style>
 </head>
 <body>
@@ -150,6 +157,11 @@ window.addEventListener('unhandledrejection',reportLoadError);
 <div id="countdown-banner"></div>
 <div id="speed-lines" aria-hidden="true"></div>
 <div id="near-miss-pop" aria-live="polite"></div>
+<div id="race-strip" aria-hidden="true">
+  <span id="pos-badge">P1/4</span>
+  <div class="prog-track"><div id="prog-fill"></div></div>
+  <span id="combo-badge" hidden>x1</span>
+</div>
 <button id="race-menu" aria-label="Pause race">Pause · Esc</button>
 <button id="audio-toggle" aria-label="Mute audio" aria-pressed="false">Sound on</button>
 <section id="pause-panel" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">

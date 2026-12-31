@@ -28,15 +28,19 @@ export function createTrafficManager(THREE=null,scene=null,offsets=LANE_OFFSETS)
       const glass=new T.MeshStandardMaterial({color:0x17232c,roughness:.15,metalness:.45});
       const rubber=new T.MeshStandardMaterial({color:0x1a1a1a,roughness:.9});
       const tail=new T.MeshStandardMaterial({color:0x660000,emissive:0xff1100,emissiveIntensity:1.5});
+      const head=new T.MeshStandardMaterial({color:0xffffff,emissive:0xfff2cc,emissiveIntensity:1.4});
       this.tailMat=tail;
-      const body=[],cabins=[],wheels=[],tails=[];
+      this.headMat=head;
+      const body=[],cabins=[],wheels=[],tails=[],heads=[];
       this.vehicles.forEach((v,i)=>{
         const length=3.65+(v.color%3)*.18, roof=1.65+(v.color%5)*.15;
-        body.push([i,0,.6,0,1.85,.65,length],[i,0,1.44,-.2,1.49,.08,roof]);
-        cabins.push([i,0,1.15,-.2,1.5,.55,roof]);
+        body.push([i,0,.58,0,1.86,.62,length],[i,0,1.42,-.18,1.46,.08,roof],[i,0,.28,0,1.92,.14,length*.94]);
+        cabins.push([i,0,1.14,-.18,1.48,.54,roof]);
+        tails.push([i,0,.74,length/2+.01,1.38,.06,.06]); // full-width light bar
         for(const s of [-1,1]) {
           body.push([i,s*.96,1,-.65,.18,.12,.22]);
-          tails.push([i,s*.65,.75,length/2,.35,.14,.08]);
+          tails.push([i,s*.66,.74,length/2,.34,.14,.08]);
+          heads.push([i,s*.66,.66,-length/2,.38,.12,.08]);
           for(const z of [-1.15,1.15]) wheels.push([i,s*.95,.32,z,1,1,1]);
         }
       });
@@ -51,7 +55,7 @@ export function createTrafficManager(THREE=null,scene=null,offsets=LANE_OFFSETS)
         mesh.visible=false;mesh.frustumCulled=false;worldScene.add(mesh);
         this.meshes.push(mesh);parts.push({mesh,indices,locals});
       };
-      add(box,paint,body,true);add(box,glass,cabins);add(wheel,rubber,wheels);add(box,tail,tails);
+      add(box,paint,body,true);add(box,glass,cabins);add(wheel,rubber,wheels);add(box,tail,tails);add(box,head,heads);
       const matrices=this.vehicles.map(()=>new T.Matrix4()),combined=new T.Matrix4();
       this.fleet={update(vehicles,curve) {
         vehicles.forEach((v,i)=>{
@@ -84,7 +88,8 @@ export function createTrafficManager(THREE=null,scene=null,offsets=LANE_OFFSETS)
       for(const v of this.vehicles) {v.d=v.initD;v.prevD=v.initD;}
     },
     setNightMode(isNight) {
-      if(this.tailMat) this.tailMat.emissiveIntensity = isNight ? 3.2 : 1.5;
+      if(this.tailMat) this.tailMat.emissiveIntensity = isNight ? 3.8 : 1.5;
+      if(this.headMat) this.headMat.emissiveIntensity = isNight ? 3.2 : 1.4;
     },
     setVisible(visible) {for(const m of this.meshes)m.visible=visible;},
     update(dt,curve=null) {

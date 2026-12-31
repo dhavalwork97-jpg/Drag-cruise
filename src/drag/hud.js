@@ -221,45 +221,67 @@ export function createDragHud(canvas) {
       ctx.fillStyle = '#7a8eab';
       ctx.fillText('GEAR', cx, cy + 24);
 
-      // --- 6. Digital Speedometer & Distance ---
+      // --- 6. Recessed Digital Speedometer Pod (clear of needle & ticks) ---
       const speedKmh = Math.round(speed * 3.6);
-      ctx.font = '800 20px system-ui, sans-serif';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(speedKmh + ' KM/H', cx, cy + 62);
-
-      ctx.font = '600 11px system-ui, sans-serif';
-      ctx.fillStyle = '#7a8eab';
-      ctx.fillText(Math.max(0, Math.ceil(distanceLeft)) + 'm LEFT', cx, cy + 78);
-
-      // --- 7. NOS Bottle Gauge (Left Side) ---
-      const nosX = 22;
-      const nosY = 65;
-      const nosW = 14;
-      const nosH = 120;
-
-      ctx.fillStyle = '#161d28';
-      ctx.fillRect(nosX, nosY, nosW, nosH);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = '#324056';
-      ctx.strokeRect(nosX, nosY, nosW, nosH);
-
-      // NOS fluid fill
-      const nosFillRatio = Math.max(0, Math.min(1.0, nos / 100));
-      const fillH = nosH * nosFillRatio;
+      const podW = 108, podH = 44, podX = cx - podW / 2, podY = cy + 62;
       ctx.save();
-      const nosGrad = ctx.createLinearGradient(0, nosY + nosH, 0, nosY);
-      nosGrad.addColorStop(0, '#0088ff');
-      nosGrad.addColorStop(1, '#00f0ff');
-      ctx.fillStyle = nosGrad;
-      ctx.shadowColor = '#00f0ff';
-      ctx.shadowBlur = 8;
-      ctx.fillRect(nosX + 2, nosY + nosH - fillH + 2, nosW - 4, fillH - 4);
+      ctx.beginPath();
+      ctx.roundRect(podX, podY, podW, podH, 10);
+      ctx.fillStyle = 'rgba(7, 11, 20, 0.96)';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.48)';
+      ctx.stroke();
+
+      ctx.font = '800 18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(speedKmh + ' KM/H', cx, podY + 22);
+
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.fillStyle = '#7bdfff';
+      ctx.fillText(Math.max(0, Math.ceil(distanceLeft)) + 'm LEFT', cx, podY + 37);
       ctx.restore();
 
+      // --- 7. Segmented NOS Bottle Gauge (Left Side) ---
+      const nosX = 18;
+      const nosY = 62;
+      const nosW = 15;
+      const nosH = 128;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(nosX, nosY, nosW, nosH, 5);
+      ctx.fillStyle = 'rgba(10, 15, 25, 0.92)';
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#384c66';
+      ctx.stroke();
+
+      const nosFillRatio = Math.max(0, Math.min(1.0, nos / 100));
+      const fillH = Math.max(0, (nosH - 4) * nosFillRatio);
+      if (fillH > 0) {
+        const nosGrad = ctx.createLinearGradient(0, nosY + nosH, 0, nosY);
+        nosGrad.addColorStop(0, '#0077ff');
+        nosGrad.addColorStop(1, '#00f6ff');
+        ctx.fillStyle = nosGrad;
+        ctx.shadowColor = '#00f0ff';
+        ctx.shadowBlur = 10;
+        ctx.fillRect(nosX + 2.5, nosY + nosH - 2 - fillH, nosW - 5, fillH);
+        ctx.shadowBlur = 0;
+        // subtle segment dividers
+        ctx.fillStyle = 'rgba(7, 11, 20, 0.55)';
+        for (let s = 1; s < 8; s++) {
+          const sy = nosY + (nosH / 8) * s;
+          ctx.fillRect(nosX + 2, sy, nosW - 4, 1.5);
+        }
+      }
+
       ctx.font = '800 10px system-ui, sans-serif';
-      ctx.fillStyle = '#00d0ff';
+      ctx.fillStyle = '#00e5ff';
       ctx.textAlign = 'center';
       ctx.fillText('NOS', nosX + nosW / 2, nosY - 8);
+      ctx.restore();
 
       // --- 8. Shift Rating & Race Alerts ---
       if (shiftAlert && alertTimer > 0) {

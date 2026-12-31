@@ -259,37 +259,127 @@ ren.shadowMap.autoUpdate=false;
 const spray=new Spray(scene,{sun,color:'#b39b76',size:1.2});
 await ready();
 
-// Midnight Neon instanced highway gantries & glowing edge strips
+// Midnight Neon synthwave night sky dome (stars + violet/cyan horizon)
+const nightSkyTex=new THREE.CanvasTexture(canvas(1024,512,g=>{
+  const grad=g.createLinearGradient(0,0,0,512);
+  grad.addColorStop(0,'#030510');
+  grad.addColorStop(0.36,'#090f28');
+  grad.addColorStop(0.49,'#261044');
+  grad.addColorStop(0.53,'#102e4e');
+  grad.addColorStop(0.62,'#060914');
+  grad.addColorStop(1,'#04060d');
+  g.fillStyle=grad;g.fillRect(0,0,1024,512);
+  // Subtle horizon glow bands
+  const mag=g.createLinearGradient(0,220,0,285);
+  mag.addColorStop(0,'rgba(255,43,214,0)');
+  mag.addColorStop(0.5,'rgba(255,43,214,0.22)');
+  mag.addColorStop(1,'rgba(0,240,255,0)');
+  g.fillStyle=mag;g.fillRect(0,220,1024,65);
+  // Crisp starfield in upper sky
+  for(let i=0;i<260;i++){
+    const sx=rnd(0,1024),sy=rnd(8,215),sr=rnd(0.5,1.6);
+    const a=rnd(0.35,0.95);
+    g.fillStyle=i%7===0?`rgba(120,240,255,${a})`:i%11===0?`rgba(255,150,235,${a})`:`rgba(255,255,255,${a})`;
+    g.fillRect(sx,sy,sr,sr);
+  }
+}));
+nightSkyTex.colorSpace=THREE.SRGBColorSpace;
+const nightSky=new THREE.Mesh(
+  new THREE.SphereGeometry(2200,32,16),
+  new THREE.MeshBasicMaterial({map:nightSkyTex,side:THREE.BackSide,depthWrite:false,fog:false})
+);
+nightSky.visible=false;nightSky.frustumCulled=false;scene.add(nightSky);
+
+// Midnight Neon instanced highway gantries, glowing strips, cat's eyes & city skyline
 const neonGroup=new THREE.Group();neonGroup.visible=false;scene.add(neonGroup);
 {
   const dummy=new THREE.Object3D();
   const cyanMat=new THREE.MeshBasicMaterial({color:0x00f0ff});
   const magMat=new THREE.MeshBasicMaterial({color:0xff2bd6});
-  const postMat=new THREE.MeshStandardMaterial({color:0x141926,roughness:.7,metalness:.5});
+  const amberMat=new THREE.MeshBasicMaterial({color:0xffc864});
+  const postMat=new THREE.MeshStandardMaterial({color:0x101624,roughness:.55,metalness:.65});
   const gantryZ=[];for(let z=60;z<=WORLD_LEN;z+=90)gantryZ.push(z);
   const stripZ=[];for(let z=12;z<=WORLD_LEN;z+=18)stripZ.push(z);
-  const posts=new THREE.InstancedMesh(new THREE.BoxGeometry(.35,8,.35),postMat,gantryZ.length*2);
-  const bars=new THREE.InstancedMesh(new THREE.BoxGeometry(HALF*2+1.2,.28,.35),cyanMat,gantryZ.length);
-  const cyanStrips=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,.16,6.5),cyanMat,stripZ.length);
-  const magStrips=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,.16,6.5),magMat,stripZ.length);
+  const catZ=[];for(let z=10;z<=WORLD_LEN;z+=10)catZ.push(z);
+  const poleZ=[];for(let z=24;z<=WORLD_LEN;z+=36)poleZ.push(z);
+
+  const posts=new THREE.InstancedMesh(new THREE.BoxGeometry(.42,8.4,.42),postMat,gantryZ.length*2);
+  const bars=new THREE.InstancedMesh(new THREE.BoxGeometry(HALF*2+1.6,.24,.4),cyanMat,gantryZ.length);
+  const subBars=new THREE.InstancedMesh(new THREE.BoxGeometry(HALF*2+.8,.14,.28),magMat,gantryZ.length);
+  const cyanStrips=new THREE.InstancedMesh(new THREE.BoxGeometry(.18,.14,7.2),cyanMat,stripZ.length);
+  const magStrips=new THREE.InstancedMesh(new THREE.BoxGeometry(.18,.14,7.2),magMat,stripZ.length);
+  const catEyes=new THREE.InstancedMesh(new THREE.BoxGeometry(.16,.04,.38),cyanMat,catZ.length*3);
+  const lampPoles=new THREE.InstancedMesh(new THREE.BoxGeometry(.14,5.6,.14),postMat,poleZ.length*2);
+  const lampHeads=new THREE.InstancedMesh(new THREE.BoxGeometry(.95,.14,.32),amberMat,poleZ.length*2);
+
   gantryZ.forEach((z,i)=>{
     const cx=curve(z);
     for(const [k,s] of [[0,-1],[1,1]]){
-      dummy.position.set(cx+s*(HALF+.8),4,-z);dummy.rotation.set(0,0,0);dummy.updateMatrix();
+      dummy.position.set(cx+s*(HALF+.85),4.2,-z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
       posts.setMatrixAt(i*2+k,dummy.matrix);
     }
-    dummy.position.set(cx,7.9,-z);dummy.rotation.set(0,0,0);dummy.updateMatrix();
+    dummy.position.set(cx,8.25,-z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
     bars.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(cx,7.75,-z);dummy.updateMatrix();
+    subBars.setMatrixAt(i,dummy.matrix);
   });
   stripZ.forEach((z,i)=>{
     const cx=curve(z),tan=(curve(z+2)-cx)/2,ry=-Math.atan(tan);
-    dummy.position.set(cx-(HALF+.25),.16,-z);dummy.rotation.set(0,ry,0);dummy.updateMatrix();
+    dummy.position.set(cx-(HALF+.2),.14,-z);dummy.rotation.set(0,ry,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
     cyanStrips.setMatrixAt(i,dummy.matrix);
-    dummy.position.set(cx+(HALF+.25),.16,-z);dummy.rotation.set(0,ry,0);dummy.updateMatrix();
+    dummy.position.set(cx+(HALF+.2),.14,-z);dummy.rotation.set(0,ry,0);dummy.updateMatrix();
     magStrips.setMatrixAt(i,dummy.matrix);
   });
-  neonGroup.add(posts,bars,cyanStrips,magStrips);
-  for(const m of [neonGroup,posts,bars,cyanStrips,magStrips]) {m.matrixAutoUpdate=false;m.updateMatrix();}
+  catZ.forEach((z,i)=>{
+    const cx=curve(z);
+    [-3.5,0,3.5].forEach((lx,li)=>{
+      dummy.position.set(cx+lx,.025,-z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
+      catEyes.setMatrixAt(i*3+li,dummy.matrix);
+    });
+  });
+  poleZ.forEach((z,i)=>{
+    const cx=curve(z);
+    for(const [k,s] of [[0,-1],[1,1]]){
+      dummy.position.set(cx+s*(HALF+1.8),2.8,-z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
+      lampPoles.setMatrixAt(i*2+k,dummy.matrix);
+      dummy.position.set(cx+s*(HALF+1.35),5.62,-z);dummy.updateMatrix();
+      lampHeads.setMatrixAt(i*2+k,dummy.matrix);
+    }
+  });
+
+  // Procedural lit-window skyscraper texture for flanking city skyline
+  const winTex=new THREE.CanvasTexture(canvas(128,256,g=>{
+    g.fillStyle='#090d1b';g.fillRect(0,0,128,256);
+    for(let y=8;y<250;y+=12){
+      const litRow=Math.random()>.22;
+      for(let x=6;x<122;x+=12){
+        if(!litRow || Math.random()>.48) continue;
+        const pick=Math.random();
+        g.fillStyle=pick<.42?'rgba(0,220,255,0.72)':pick<.72?'rgba(255,70,210,0.68)':'rgba(255,215,150,0.62)';
+        g.fillRect(x,y,7,6);
+      }
+    }
+  }));
+  winTex.colorSpace=THREE.SRGBColorSpace;
+  winTex.wrapS=winTex.wrapT=THREE.RepeatWrapping;
+  const towerMat=new THREE.MeshBasicMaterial({map:winTex,color:0xdde8ff});
+  const towerCount=120;
+  const towers=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),towerMat,towerCount);
+  for(let i=0;i<towerCount;i++){
+    const side=i%2===0?-1:1;
+    const z=i*(WORLD_LEN/60)-40+rnd(-18,18);
+    const w=rnd(9,20),h=rnd(22,82),dep=rnd(9,20);
+    const distOut=HALF+22+rnd(6,44);
+    dummy.position.set(curve(z)+side*distOut,h/2-6,-z);
+    dummy.rotation.set(0,0,0);
+    dummy.scale.set(w,h,dep);
+    dummy.updateMatrix();
+    towers.setMatrixAt(i,dummy.matrix);
+  }
+
+  const staticNeon=[neonGroup,posts,bars,subBars,cyanStrips,magStrips,catEyes,lampPoles,lampHeads,towers];
+  neonGroup.add(posts,bars,subBars,cyanStrips,magStrips,catEyes,lampPoles,lampHeads,towers);
+  for(const m of staticNeon) {m.matrixAutoUpdate=false;m.updateMatrix();}
 }
 
 // Initialize Drag Subsystems
@@ -437,6 +527,11 @@ function switchTrack(trackId) {
   try { localStorage.setItem('coastTrack', trackId); } catch(e){}
   document.querySelectorAll('#tracks button').forEach(b => b.classList.toggle('active', b.dataset.track === trackId));
   applyTrack(trackId, { sun, look, roadMat, seaMesh: sea, cliffMesh, gulls, neonGroup, trafficManager });
+  const isNight=trackId==='midnight';
+  nightSky.visible=isNight;
+  scene.environmentIntensity=isNight?0.28:1;
+  look.o.flare=isNight?0:(trackId==='desert'?0.5:0.7);
+  sun.visible=!isNight;
   applyCarVisuals();
   coast.visible=trackId==='sunset';
   scenery.select(trackId);
@@ -574,6 +669,7 @@ const trafficHit=(dist,x)=>trafficManager.occupied(dist,x);
 const trafficAhead=(dist,x,speed)=>trafficManager.ahead(dist,x,speed);
 const telemetry={previousDistance:0,distance:0,x:0,speed:0,nos:100,shift:null};
 function openMenu() {
+  const rs=$('race-strip');if(rs)rs.style.display='none';
   racing=false;started=false;raceState='WAITING';d=off=v=t=previousSpeed=0;
   greenLeft=0;
   paused=false;document.body.classList.remove('playing','paused');
@@ -620,8 +716,13 @@ const wheelBases=new WeakMap();
 for(const c of cars) for(const w of c.wheels) wheelBases.set(w,w.rotation.y);
 function shiftUp() {
   const rating=powertrain.shiftUp();
-  if(rating && dragAudio) dragAudio.playBOV();
-  if(rating==='PERFECT') shiftPulse=.24;
+  if(rating && dragAudio) dragAudio.playShift(rating);
+  if(rating==='PERFECT') {
+    shiftPulse=.26;
+    feedback.triggerShockwave(0x00ffaa);
+    feedback.emit('spark',car.position.x,.3,car.position.z+2.2,0,.8,v*.2,12);
+    shake=Math.max(shake,.2);
+  }
   return rating;
 }
 
@@ -708,7 +809,10 @@ function loop(now){
       if(raceState==='RACING') {
         const throttle=!!keys.ArrowUp && !keys.ArrowDown;
         const launched=race.tryLaunch(throttle,powertrain);
-        if(launched && powertrain.shiftRating==='PERFECT LAUNCH' && dragAudio) dragAudio.playBOV();
+        if(launched && powertrain.shiftRating==='PERFECT LAUNCH') {
+          if(dragAudio) dragAudio.playBOV();
+          feedback.triggerShockwave(0x00ffaa);
+        }
         if(race.launched) powertrain.update(dt,throttle,false,throttle && !!(keys[' '] || keys.Space),!!keys.ArrowDown);
         lanes.update(dt);
         v=powertrain.speed;d+=v*dt;
@@ -728,7 +832,9 @@ function loop(now){
             const ev=race.recordNearMiss(powertrain);
             if(ev) {
               if(dragAudio) dragAudio.playNearMiss(ev.combo);
-              feedback.pulse(1);shake=Math.max(shake,.28);
+              feedback.pulse(1);feedback.triggerShockwave(0x00ffaa);
+              feedback.emit('spark',car.position.x,.4,car.position.z,0,1.2,v*.18,14);
+              shake=Math.max(shake,.28);
               const pop=$('near-miss-pop');
               if(pop){pop.textContent=`NEAR MISS x${ev.combo} · +NOS`;pop.classList.add('show');nearMissPopTimer=1.1;}
             }
@@ -779,6 +885,21 @@ function loop(now){
         distanceLeft: Math.max(0, targetDistance - d)
       });
       hudClock=0;
+      const strip=$('race-strip');
+      if(strip) {
+        strip.style.display=started?'flex':'none';
+        const rows=race.standings();
+        const me=rows.find(r=>r.isPlayer);
+        if(me) $('pos-badge').textContent=`P${me.position}/${rows.length}`;
+        const pct=Math.max(0,Math.min(100,(d/targetDistance)*100));
+        $('prog-fill').style.width=pct.toFixed(1)+'%';
+        const cb=$('combo-badge');
+        if(cb){
+          const combo=race.player?.combo||0;
+          cb.hidden=combo<1;
+          if(combo>=1) cb.textContent=`x${combo}`;
+        }
+      }
     }
     $('time').textContent = t.toFixed(1) + ' s';
 
@@ -939,6 +1060,7 @@ function loop(now){
 
   look.o.blur = 0;
   if(lastSharp!==active) { look.sharp(active.obj); lastSharp=active; }
+  if(nightSky.visible) nightSky.position.copy(cam.position);
   sun.follow(car.position);
   mirrorClock+=dt;
   if(mirrorRefresh>0) {mirror.update();mirrorRefresh--;}
