@@ -2,10 +2,12 @@ import {LANE_OFFSETS} from './lanes.js';
 import {FINISH,sweptOverlap} from './race-manager.js';
 
 export function createTrafficManager(THREE=null,scene=null,offsets=LANE_OFFSETS) {
+  const nearMissed = new Set();
   const manager={
-    vehicles:[],meshes:[],fleet:null,isTotaled:false,
+    vehicles:[],meshes:[],fleet:null,tailMat:null,isTotaled:false,
     init(trackLength=FINISH) {
       this.isTotaled=false;
+      nearMissed.clear();
       const colors=[0x334466,0x888877,0x225533,0x996633,0x444444,0x883322,0x527987,0x704f83];
       const lanes=offsets.length===4?[1,3,0,2,1,0,3,2]:[0,2,1,0,1,2];
       this.vehicles=[];
@@ -26,6 +28,7 @@ export function createTrafficManager(THREE=null,scene=null,offsets=LANE_OFFSETS)
       const glass=new T.MeshStandardMaterial({color:0x17232c,roughness:.15,metalness:.45});
       const rubber=new T.MeshStandardMaterial({color:0x1a1a1a,roughness:.9});
       const tail=new T.MeshStandardMaterial({color:0x660000,emissive:0xff1100,emissiveIntensity:1.5});
+      this.tailMat=tail;
       const body=[],cabins=[],wheels=[],tails=[];
       this.vehicles.forEach((v,i)=>{
         const length=3.65+(v.color%3)*.18, roof=1.65+(v.color%5)*.15;
@@ -77,7 +80,11 @@ export function createTrafficManager(THREE=null,scene=null,offsets=LANE_OFFSETS)
     },
     reset() {
       this.isTotaled=false;
+      nearMissed.clear();
       for(const v of this.vehicles) {v.d=v.initD;v.prevD=v.initD;}
+    },
+    setNightMode(isNight) {
+      if(this.tailMat) this.tailMat.emissiveIntensity = isNight ? 3.2 : 1.5;
     },
     setVisible(visible) {for(const m of this.meshes)m.visible=visible;},
     update(dt,curve=null) {
@@ -88,6 +95,20 @@ export function createTrafficManager(THREE=null,scene=null,offsets=LANE_OFFSETS)
       for(const v of this.vehicles) {
         if(Math.abs(playerOffset-offsets[v.lane])<1.6 && Math.abs(playerD-v.d)<3.8) {
           this.isTotaled=true;return v;
+        }
+      }
+      return null;
+    },
+    checkNearMiss(prevD,d,x,speed) {
+      if(speed<28) return null;
+      for(const v of this.vehicles) {
+        if(nearMissed.has(v)) continue;
+        const crossed=(prevD<=v.d && d>=v.d) || (Math.abs(d-v.d)<4.2 && prevD<d);
+        if(!crossed) continue;
+        const gap=Math.abs(x-offsets[v.lane]);
+        if(gap>=1.6 && gap<=4.0) {
+          nearMissed.add(v);
+          return {vehicle:v,gap};
         }
       }
       return null;

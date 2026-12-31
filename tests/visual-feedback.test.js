@@ -32,7 +32,11 @@ test('feedback reuses a bounded particle buffer and toggles flames', () => {
   feedback.update(.016,true,0,1);
   assert.equal(scene.children.length,1);
   assert.equal(scene.children[0].geometry.attributes.position.count,320);
-  assert.ok(car.children.every(flame=>flame.visible));
+  const flames=car.children.filter(c=>c.userData?.kind==='flame');
+  assert.equal(flames.length,2);
+  assert.ok(flames.every(flame=>flame.visible));
   feedback.update(2,false,0,2);
-  assert.ok(car.children.every(flame=>!flame.visible));
+  assert.ok(flames.every(flame=>!flame.visible));
+  feedback.setVisuals({underglowColor:null,flameColor:0xb24dff,nightBoost:true});
+  assert.equal(car.children.some(c=>c.visible),true);
 });

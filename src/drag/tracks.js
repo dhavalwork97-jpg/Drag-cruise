@@ -1,6 +1,6 @@
 /**
  * Multi-Track Environment Engine
- * Defines Sunset Coast and Red Rock Desert
+ * Defines Sunset Coast, Red Rock Desert, and Midnight Neon
  */
 
 export const TRACKS = {
@@ -25,7 +25,8 @@ export const TRACKS = {
     terrain: {
       cliffTint: '#c9b7a4',
       seaVisible: true,
-      gullsVisible: true
+      gullsVisible: true,
+      neonVisible: false
     }
   },
 
@@ -50,7 +51,34 @@ export const TRACKS = {
     terrain: {
       cliffTint: '#b84e31',
       seaVisible: false,
-      gullsVisible: false
+      gullsVisible: false,
+      neonVisible: false
+    }
+  },
+
+  midnight: {
+    id: 'midnight',
+    name: 'Midnight Neon',
+    subtitle: 'Wet asphalt sprint under glowing cyan and magenta highway gantries',
+    lighting: {
+      sunColor: 0x6ea8ff,
+      sunIntensity: 0.75,
+      fogColor: '#090d1a',
+      fogDensity: 0.0028,
+      exposure: 1.0,
+      contrast: 1.32,
+      bloom: 0.42
+    },
+    road: {
+      tint: '#2a3040',
+      wet: 0.55,
+      roughness: 0.45
+    },
+    terrain: {
+      cliffTint: '#1a2033',
+      seaVisible: false,
+      gullsVisible: false,
+      neonVisible: true
     }
   }
 };
@@ -63,7 +91,7 @@ export function applyTrack(trackId, ctx) {
   const cfg = getTrackConfig(trackId);
   if (!ctx) return cfg;
 
-  const { sun, look, roadMat, seaMesh, cliffMesh, gulls } = ctx;
+  const { sun, look, roadMat, seaMesh, cliffMesh, gulls, neonGroup, trafficManager } = ctx;
 
   if (sun) {
     sun.color.setHex(cfg.lighting.sunColor);
@@ -100,6 +128,14 @@ export function applyTrack(trackId, ctx) {
     for (const g of gulls) {
       if (g.g) g.g.visible = cfg.terrain.gullsVisible;
     }
+  }
+
+  if (neonGroup) {
+    neonGroup.visible = Boolean(cfg.terrain.neonVisible);
+  }
+
+  if (trafficManager && typeof trafficManager.setNightMode === 'function') {
+    trafficManager.setNightMode(Boolean(cfg.terrain.neonVisible));
   }
 
   return cfg;

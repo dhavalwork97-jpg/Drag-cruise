@@ -117,6 +117,15 @@ body.paused #race-menu{display:none !important}
   #start-lights{top:8px;left:31%}
   #drag-hud{transform:scale(.4)}
 }
+#speed-lines{position:fixed;inset:0;pointer-events:none;z-index:12;opacity:0;transition:opacity .12s linear;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(120,230,255,.22) 0deg .8deg,transparent .8deg 14deg);-webkit-mask-image:radial-gradient(circle at 50% 50%,transparent 34%,#000 88%);mask-image:radial-gradient(circle at 50% 50%,transparent 34%,#000 88%)}
+#near-miss-pop{position:fixed;left:50%;top:28%;transform:translate(-50%,-50%) scale(.9);z-index:26;pointer-events:none;font-size:26px;font-weight:900;letter-spacing:.06em;color:#00ffaa;text-shadow:0 0 18px #00ffaa,0 3px 10px #000;opacity:0;transition:opacity .16s ease,transform .16s ease;text-align:center;white-space:nowrap}
+#near-miss-pop.show{opacity:1;transform:translate(-50%,-50%) scale(1.06)}
+.shop-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px}
+.shop-grid button{font:inherit;font-size:11px;font-weight:700;padding:6px 4px;border:1px solid #385068;border-radius:8px;background:#192a3c;color:var(--ink);cursor:pointer;min-height:36px}
+.shop-grid button:disabled{opacity:.48;cursor:default}
+.swatch-row{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}
+.swatch-row button{flex:1;min-width:56px;font:inherit;font-size:11px;font-weight:700;padding:5px 4px;border:1px solid #385068;border-radius:7px;background:#192a3c;color:var(--ink);cursor:pointer}
+.swatch-row button[aria-pressed=true]{background:#21465a;border-color:var(--accent);color:#c7f6ff;box-shadow:inset 0 0 0 1px #55d9f555}
 </style>
 </head>
 <body>
@@ -139,6 +148,8 @@ window.addEventListener('unhandledrejection',reportLoadError);
 <div id="hud"><span id="time"></span><span id="speed"></span><span id="left"></span></div>
 <canvas id="drag-hud"></canvas>
 <div id="countdown-banner"></div>
+<div id="speed-lines" aria-hidden="true"></div>
+<div id="near-miss-pop" aria-live="polite"></div>
 <button id="race-menu" aria-label="Pause race">Pause · Esc</button>
 <button id="audio-toggle" aria-label="Mute audio" aria-pressed="false">Sound on</button>
 <section id="pause-panel" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
@@ -190,6 +201,7 @@ window.addEventListener('unhandledrejection',reportLoadError);
     <div id="tracks" class="btn-group">
       <button data-track="sunset" class="active">Sunset Coast</button>
       <button data-track="desert">Red Rock</button>
+      <button data-track="midnight">Midnight Neon</button>
     </div>
   </div>
 
@@ -206,6 +218,12 @@ window.addEventListener('unhandledrejection',reportLoadError);
       <button data-paint="ice">Ice Blue</button>
       <button data-paint="ember">Ember</button>
     </div>
+    <div class="menu-label" style="margin-top:8px">Tuning upgrades</div>
+    <div id="shop-upgrades" class="shop-grid" aria-label="Tuning upgrades"></div>
+    <div class="menu-label" style="margin-top:8px">Underglow</div>
+    <div id="underglow-options" class="swatch-row" aria-label="Underglow"></div>
+    <div class="menu-label" style="margin-top:8px">Exhaust flames</div>
+    <div id="flame-options" class="swatch-row" aria-label="Exhaust flames"></div>
   </div>
 
   <div id="best-time">Best: --</div>

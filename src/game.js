@@ -6,7 +6,6 @@ import {Mirror} from './kit/steel.js';
 import {createScenery} from './kit/scenery.js';
 import {createFeedback} from './kit/feedback.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import glb from './raijin.glb';
 
 // Drag racing modules
 import { createPowertrain } from './drag/powertrain.js';
@@ -22,6 +21,7 @@ import {FINISH as DRAG_LEN} from './drag/race-manager.js';
 import {startingLights} from './drag/starting-lights.js';
 import {createProgress} from './drag/progress.js';
 import {createResults} from './drag/results.js';
+import {UPGRADES,UNDERGLOW_KITS,FLAME_KITS,getUpgradeCost} from './drag/garage-shop.js';
 import {createGridVisuals} from './kit/race-grid.js';
 import {createFrameClock,readSetting,writeSetting} from './kit/lifecycle.js';
 import {createPaintManager} from './kit/garage.js';
@@ -210,23 +210,9 @@ blob.rotation.x=-Math.PI/2;blob.castShadow=false;
 
 const gulls=[...Array(10)].map(()=>{const g=new THREE.Group(),m=std(0xd8d6d0,{side:THREE.DoubleSide});for(const s of[-1,1]){const w=new THREE.BufferGeometry();w.setAttribute('position',new THREE.Float32BufferAttribute([0,0,-.12,s*.75,0,.06,0,0,.14],3));w.computeVertexNormals();add(w,m,0,0,0,g)}scene.add(g);return{g,a:rnd(0,6),r:rnd(8,30),y:rnd(9,20),z:rnd(30,110)}});
 
-// second car: Raijin S92 model
-const bitmap=self.createImageBitmap;self.createImageBitmap=undefined;
-let raijin=null;
-try{raijin=(await new GLTFLoader().parseAsync(glb.slice().buffer,'')).scene}catch(e){console.error('Raijin failed to load',e)}
-self.createImageBitmap=bitmap;
-const cars=[{obj:body,wheels:body.wheels,radius:.345,tails:[rear]}],shiny=[paint,glass];
-if(raijin){
-  const wheels=[],tails=new Set();
-  raijin.traverse(o=>{if(/^Wheel_(FL|FR|RL|RR)$/.test(o.name))wheels.push(o);
-    if(o.isMesh){o.castShadow=!o.material.transparent;o.receiveShadow=true;
-      if(/Taillight_Signature/.test(o.material.name))tails.add(o.material);
-      if(/Body_Paint|Glass_Tinted|Chrome/.test(o.material.name))shiny.push(o.material)}});
-  raijin.rotation.y=Math.PI;car.add(raijin);
-  cars.push({obj:raijin,wheels,radius:.32,tails:[...tails]});
-}
-for(const c of cars)c.glow=c.tails.map(m=>m.emissiveIntensity);
-const paintManager=createPaintManager([paint,...shiny.filter(m=>/Body_Paint/.test(m.name))],storage);
+// second car: Raijin S92 model (lazy-loaded in background so Red Coupe boots immediately)
+const cars=[{obj:body,wheels:body.wheels,radius:.345,tails:[rear],glow:[rear.emissiveIntensity]}],shiny=[paint,glass];
+const paintManager=createPaintManager([paint],storage);
 function selectPaint(id) {
   if(!paintManager.select(id))return;
   document.querySelectorAll('#paint-options button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.paint===id)));
@@ -243,15 +229,71 @@ function choose(i){
 }
 document.querySelectorAll('#cars button').forEach((b,n)=>{b.onclick=()=>choose(n);b.hidden=!cars[n]});
 let saved=0;try{saved=+localStorage.getItem('coastCar')||0}catch(e){}
-choose(saved);
+choose(0);
+if(typeof fetch==='function') {
+  new GLTFLoader().loadAsync('./raijin.glb').then(gltf=>{
+    const raijin=gltf.scene;
+    const wheels=[],tails=new Set(),extraPaints=[];
+    raijin.traverse(o=>{
+      if(/^Wheel_(FL|FR|RL|RR)$/.test(o.name))wheels.push(o);
+      if(o.isMesh){
+        o.castShadow=!o.material.transparent;o.receiveShadow=true;
+        if(/Taillight_Signature/.test(o.material.name))tails.add(o.material);
+        if(/Body_Paint|Glass_Tinted|Chrome/.test(o.material.name))shiny.push(o.material);
+        if(/Body_Paint/.test(o.material.name))extraPaints.push(o.material);
+      }
+    });
+    raijin.rotation.y=Math.PI;raijin.visible=false;car.add(raijin);
+    const entry={obj:raijin,wheels,radius:.32,tails:[...tails],glow:[...tails].map(m=>m.emissiveIntensity)};
+    cars.push(entry);
+    extraPaints.forEach(m=>{const color=paint.color.clone();m.color.copy(color);});
+    const carBtns=document.querySelectorAll('#cars button');
+    if(carBtns[1])carBtns[1].hidden=false;
+    if(saved===1 && !started)choose(1);
+    mirror.use(...new Set(shiny));mirrorRefresh=2;
+  }).catch(e=>{console.warn('Raijin S92 unavailable offline:',e?.message||e);});
+}
 
 const look=new Look(ren,scene,cam,{lamp:sun,fog:.0018,fogTop:35,fogColor:'#fff',flare:.7,exposure:1.1,contrast:1.25,bloom:.12,steps:12});
 ren.shadowMap.autoUpdate=false;
 const spray=new Spray(scene,{sun,color:'#b39b76',size:1.2});
 await ready();
 
+// Midnight Neon instanced highway gantries & glowing edge strips
+const neonGroup=new THREE.Group();neonGroup.visible=false;scene.add(neonGroup);
+{
+  const dummy=new THREE.Object3D();
+  const cyanMat=new THREE.MeshBasicMaterial({color:0x00f0ff});
+  const magMat=new THREE.MeshBasicMaterial({color:0xff2bd6});
+  const postMat=new THREE.MeshStandardMaterial({color:0x141926,roughness:.7,metalness:.5});
+  const gantryZ=[];for(let z=60;z<=WORLD_LEN;z+=90)gantryZ.push(z);
+  const stripZ=[];for(let z=12;z<=WORLD_LEN;z+=18)stripZ.push(z);
+  const posts=new THREE.InstancedMesh(new THREE.BoxGeometry(.35,8,.35),postMat,gantryZ.length*2);
+  const bars=new THREE.InstancedMesh(new THREE.BoxGeometry(HALF*2+1.2,.28,.35),cyanMat,gantryZ.length);
+  const cyanStrips=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,.16,6.5),cyanMat,stripZ.length);
+  const magStrips=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,.16,6.5),magMat,stripZ.length);
+  gantryZ.forEach((z,i)=>{
+    const cx=curve(z);
+    for(const [k,s] of [[0,-1],[1,1]]){
+      dummy.position.set(cx+s*(HALF+.8),4,-z);dummy.rotation.set(0,0,0);dummy.updateMatrix();
+      posts.setMatrixAt(i*2+k,dummy.matrix);
+    }
+    dummy.position.set(cx,7.9,-z);dummy.rotation.set(0,0,0);dummy.updateMatrix();
+    bars.setMatrixAt(i,dummy.matrix);
+  });
+  stripZ.forEach((z,i)=>{
+    const cx=curve(z),tan=(curve(z+2)-cx)/2,ry=-Math.atan(tan);
+    dummy.position.set(cx-(HALF+.25),.16,-z);dummy.rotation.set(0,ry,0);dummy.updateMatrix();
+    cyanStrips.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(cx+(HALF+.25),.16,-z);dummy.rotation.set(0,ry,0);dummy.updateMatrix();
+    magStrips.setMatrixAt(i,dummy.matrix);
+  });
+  neonGroup.add(posts,bars,cyanStrips,magStrips);
+}
+
 // Initialize Drag Subsystems
-const powertrain = createPowertrain();
+const progress=createProgress({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)});
+const powertrain = createPowertrain(progress.getPowertrainModifiers());
 const lanes = createLaneController(GRID_OFFSETS,0);
 const countdown = createCountdownManager();
 const trafficManager = createTrafficManager(THREE, scene,GRID_OFFSETS);
@@ -259,7 +301,6 @@ trafficManager.init(DRAG_LEN);
 const race=createRaceManager();
 race.reset();
 const grid=createGridVisuals(scene);
-const progress=createProgress({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)});
 const results=createResults({
   panel:$('results'),progress,
   onAgain:()=>{$('results').hidden=true;$('go').click();},
@@ -268,6 +309,52 @@ const results=createResults({
 });
 let difficulty='normal',falseStart=false;
 let startLane=0;
+let nearMissPopTimer=0,shake=0,fovBoost=0;
+function applyCarVisuals() {
+  const ug=UNDERGLOW_KITS[progress.equippedUnderglow]||UNDERGLOW_KITS.cyan;
+  const fl=FLAME_KITS[progress.equippedFlame]||FLAME_KITS.cyan;
+  feedback.setVisuals({underglowColor:ug.color,flameColor:fl.color,nightBoost:currentTrack==='midnight'});
+}
+function renderShop() {
+  const upEl=$('shop-upgrades');
+  if(upEl) {
+    upEl.replaceChildren();
+    for(const up of Object.values(UPGRADES)) {
+      const lvl=progress.upgrades[up.id]||0;
+      const cost=getUpgradeCost(up.id,lvl);
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.textContent=cost===null?`${up.name} MAX`:`${up.name} L${lvl}→${lvl+1} (${cost})`;
+      btn.disabled=cost===null||progress.credits<cost;
+      btn.onclick=()=>{
+        if(progress.buyUpgrade(up.id)){
+          powertrain.setModifiers(progress.getPowertrainModifiers());
+          showProgress();renderShop();
+        }
+      };
+      upEl.append(btn);
+    }
+  }
+  const renderCosmeticRow=(elId,kind,catalog,owned,equipped)=>{
+    const el=$(elId);if(!el)return;
+    el.replaceChildren();
+    for(const item of Object.values(catalog)) {
+      const isOwned=owned.includes(item.id);
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.setAttribute('aria-pressed',String(equipped===item.id));
+      btn.textContent=isOwned?item.name:`${item.name} (${item.cost})`;
+      btn.disabled=!isOwned && progress.credits<item.cost;
+      btn.onclick=()=>{
+        const ok=isOwned?progress.equipCosmetic(kind,item.id):progress.buyCosmetic(kind,item.id);
+        if(ok){applyCarVisuals();showProgress();renderShop();}
+      };
+      el.append(btn);
+    }
+  };
+  renderCosmeticRow('underglow-options','underglow',UNDERGLOW_KITS,progress.ownedUnderglow,progress.equippedUnderglow);
+  renderCosmeticRow('flame-options','flame',FLAME_KITS,progress.ownedFlames,progress.equippedFlame);
+}
 $('start-lane').onchange=()=>{startLane=Number($('start-lane').value);};
 try{difficulty=localStorage.getItem('dragDifficulty')||'normal';}catch{}
 if(!['easy','normal','hard'].includes(difficulty))difficulty='normal';
@@ -277,8 +364,10 @@ $('difficulty').onchange=()=>{
   try{localStorage.setItem('dragDifficulty',difficulty);}catch{}
 };
 function showProgress() {
-  $('progress').textContent=progress.credits+' credits · '+progress.unlocks.at(-1)+
+  const streak=progress.winStreak>1?' · Streak '+progress.winStreak:'';
+  $('progress').textContent=progress.credits+' credits · '+progress.unlocks.at(-1)+streak+
     (progress.next?' · Next: '+progress.next.name+' at '+progress.next.credits:'');
+  renderShop();
 }
 let lastLight='';
 function showLights(stage) {
@@ -346,7 +435,8 @@ function switchTrack(trackId) {
   currentTrack = trackId;
   try { localStorage.setItem('coastTrack', trackId); } catch(e){}
   document.querySelectorAll('#tracks button').forEach(b => b.classList.toggle('active', b.dataset.track === trackId));
-  applyTrack(trackId, { sun, look, roadMat, seaMesh: sea, cliffMesh, gulls });
+  applyTrack(trackId, { sun, look, roadMat, seaMesh: sea, cliffMesh, gulls, neonGroup, trafficManager });
+  applyCarVisuals();
   coast.visible=trackId==='sunset';
   scenery.select(trackId);
   look.u.uHeat.value=trackId==='desert'?1:0;
@@ -624,13 +714,24 @@ function loop(now){
         const hit=race.launched && (trafficManager.hitAt(oldD,d,oldX,lanes.xOffset) ||
           race.hitOpponent(oldD,d,oldX,lanes.xOffset,dt));
         if(hit || powertrain.isBlown) {
-          impact=.65;race.failPlayer(hit?'Collision':'Engine failure');
+          impact=.65;shake=Math.max(shake,.6);race.failPlayer(hit?'Collision':'Engine failure');
           v=0;powertrain.speed=0;
           raceState='FINISHING';racing=false;
           $('btn-stage').style.display='none';
           if(dragAudio) dragAudio.playCrash();
           feedback.emit('spark',car.position.x,.55,car.position.z,0,2,5,70);
           feedback.emit('debris',car.position.x,.55,car.position.z,0,2,4,25);
+        } else if(race.launched) {
+          const nm=trafficManager.checkNearMiss(oldD,d,lanes.xOffset,v);
+          if(nm) {
+            const ev=race.recordNearMiss(powertrain);
+            if(ev) {
+              if(dragAudio) dragAudio.playNearMiss(ev.combo);
+              feedback.pulse(1);shake=Math.max(shake,.28);
+              const pop=$('near-miss-pop');
+              if(pop){pop.textContent=`NEAR MISS x${ev.combo} · +NOS`;pop.classList.add('show');nearMissPopTimer=1.1;}
+            }
+          }
         }
       }
       telemetry.previousDistance=oldD;telemetry.distance=d;telemetry.x=lanes.xOffset;
@@ -645,6 +746,7 @@ function loop(now){
         if(!best || race.player.finishTime<best) {
           try{localStorage.setItem(bestKey(),race.player.finishTime);}catch{}
         }
+        progress.recordBestTime(currentTrack,race.player.finishTime);
       }
       t=race.player.finishTime ?? race.elapsed;
       if(race.done || race.player.status==='failed') {
@@ -806,6 +908,13 @@ function loop(now){
     q.g.children[1].rotation.z = f;
   }
 
+  if(nearMissPopTimer>0) {
+    nearMissPopTimer=Math.max(0,nearMissPopTimer-dt);
+    if(!nearMissPopTimer) {const pop=$('near-miss-pop');if(pop)pop.classList.remove('show');}
+  }
+  shake=Math.max(0,shake-dt*2.4);
+  if(shiftPulse>0 && shiftPulse>.12) shake=Math.max(shake,.12);
+
   // Camera positioning
   if (!started) {
     const a = Math.sin(clock * .15) * .9 + .5;
@@ -813,16 +922,19 @@ function loop(now){
     cam.lookAt(x, .7, -d);
     cam.fov = 45;
   } else {
-    // Keep the chase camera stable during boost.
     const baseCamY = gameMode === 'drag' ? 4.2 : 5;
     const baseCamZ = gameMode === 'drag' ? 9.2 : 10;
-    const vibration=impact*.12;
-    cam.position.set(curve(d - 9) + off * .8 + Math.sin(clock * 19)*vibration,
-      baseCamY+Math.sin(clock*27)*vibration*.5, -d + baseCamZ);
+    const vibration=impact*.12+shake*.09;
+    cam.position.set(curve(d - 9) + off * .8 + Math.sin(clock * 23)*vibration,
+      baseCamY+Math.sin(clock*31)*vibration*.5, -d + baseCamZ);
     cam.lookAt(curve(d + 8) + off * .6, 1, -d - 8);
-    cam.fov = 65;
+    const targetFovBoost=Math.min(8,(v/90)*8)+(nosActive?6:0);
+    fovBoost+=(targetFovBoost-fovBoost)*(1-Math.exp(-dt*7));
+    cam.fov = 65 + fovBoost;
   }
   cam.updateProjectionMatrix();
+  const sl=$('speed-lines');
+  if(sl) sl.style.opacity=started?(nosActive?'0.85':v>55?String(Math.min(0.65,(v-55)/35)):'0'):'0';
 
   look.o.blur = v > 15 ? .45 * v / 55 : 0;
   if(lastSharp!==active) { look.sharp(car); lastSharp=active; }

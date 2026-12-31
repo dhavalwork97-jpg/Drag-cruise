@@ -22,7 +22,7 @@ export const GEAR_ACCELS = [
   3.2     // Gear 6
 ];
 
-export function createPowertrain({acceleration=1,topSpeed=1}={}) {
+export function createPowertrain({acceleration=1,topSpeed=1,nosEfficiency=1,clutchScale=1}={}) {
   return {
     gear: 1,
     rpm: 1000,
@@ -63,16 +63,23 @@ export function createPowertrain({acceleration=1,topSpeed=1}={}) {
       }
 
       this.gear++;
-      this.clutchTimer = 0.12; // 120ms clutch disengage
+      this.clutchTimer = 0.12 * clutchScale; // clutch disengage scaled by gearbox upgrade
       return rating;
     },
 
     shiftDown() {
       if (this.isBlown || this.gear <= 1) return;
       this.gear--;
-      this.clutchTimer = 0.12;
+      this.clutchTimer = 0.12 * clutchScale;
       this.torqueModifier = 1.0;
       this.torqueModTimer = 0;
+    },
+
+    setModifiers(mods = {}) {
+      if (mods.acceleration !== undefined) acceleration = mods.acceleration;
+      if (mods.topSpeed !== undefined) topSpeed = mods.topSpeed;
+      if (mods.nosEfficiency !== undefined) nosEfficiency = mods.nosEfficiency;
+      if (mods.clutchScale !== undefined) clutchScale = mods.clutchScale;
     },
 
     reset() {
@@ -129,7 +136,7 @@ export function createPowertrain({acceleration=1,topSpeed=1}={}) {
 
       if (isWOT && !braking && nosActive && this.nosRemaining > 0) {
         accel += 32.0; // intense NOS surge
-        this.nosRemaining = Math.max(0, this.nosRemaining - 28 * dt);
+        this.nosRemaining = Math.max(0, this.nosRemaining - (28 / Math.max(0.5, nosEfficiency)) * dt);
       }
 
       if (braking) {

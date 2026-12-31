@@ -2,17 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TRACKS, getTrackConfig } from '../src/drag/tracks.js';
 
-test('TRACKS contains only Sunset Coast and Red Rock Desert', () => {
+test('TRACKS contains Sunset Coast, Red Rock Desert, and Midnight Neon', () => {
   assert.ok(TRACKS.sunset, 'sunset track must exist');
   assert.ok(TRACKS.desert, 'desert track must exist');
+  assert.ok(TRACKS.midnight, 'midnight track must exist');
 
   assert.equal(TRACKS.sunset.name, 'Sunset Coast');
-  assert.equal(TRACKS.neon, undefined);
   assert.equal(TRACKS.desert.name, 'Red Rock Desert');
+  assert.equal(TRACKS.midnight.name, 'Midnight Neon');
+  assert.equal(TRACKS.midnight.lighting.bloom, 0.42);
+  assert.equal(TRACKS.midnight.terrain.neonVisible, true);
 });
 
 test('getTrackConfig returns valid config with fallback', () => {
-  assert.equal(getTrackConfig('neon').id, 'sunset');
+  assert.equal(getTrackConfig('midnight').id, 'midnight');
   const desert = getTrackConfig('desert');
   assert.ok(desert.lighting);
   assert.ok(desert.road);

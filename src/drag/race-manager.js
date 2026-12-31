@@ -15,14 +15,14 @@ export function sweptOverlap(x0,x1,z0,z1,halfX=1.75,halfZ=3.7) {
 }
 
 export function createRaceManager({length=FINISH,random=Math.random}={}) {
-  let opponents=[],player,elapsed=0,simTime=0,accumulator=0,penalty=0,launched=false;
+  let opponents=[],player,elapsed=0,simTime=0,accumulator=0,penalty=0,launched=false,comboTimer=0;
   return {
     reset(difficulty='normal',startLane=0) {
       startLane=Number.isInteger(startLane) && startLane>=0 && startLane<4?startLane:0;
       const lanes=[0,1,2,3].filter(i=>i!==startLane);
       opponents=DRIVERS.map((d,i)=>Object.assign(createAiRacer(d,difficulty,random),{x:GRID_OFFSETS[lanes[i]],lane:lanes[i]}));
-      player={name:'You',distance:0,x:GRID_OFFSETS[startLane],status:'racing',finishTime:null,reaction:null,launch:null,maxSpeed:0,nosUsed:0,bestShift:null,falseStart:false};
-      elapsed=simTime=accumulator=penalty=0;launched=false;
+      player={name:'You',distance:0,x:GRID_OFFSETS[startLane],status:'racing',finishTime:null,reaction:null,launch:null,maxSpeed:0,nosUsed:0,bestShift:null,falseStart:false,nearMissCount:0,combo:0,nearMissBonusCredits:0};
+      elapsed=simTime=accumulator=penalty=comboTimer=0;launched=false;
     },
     start(launch,falseStart=false) {
       player.launch=launch;player.falseStart=falseStart;
@@ -36,6 +36,10 @@ export function createRaceManager({length=FINISH,random=Math.random}={}) {
     },
     advance(dt,{previousDistance=0,distance=0,x=player.x,speed=0,nos=100,shift=null}={},trafficHit=null,trafficAhead=null,trafficLaneClear=null) {
       player.x=x;
+      if(comboTimer>0) {
+        comboTimer=Math.max(0,comboTimer-dt);
+        if(comboTimer===0) player.combo=0;
+      }
       const before=elapsed;elapsed+=dt;
       accumulator+=dt;
       const step=1/120;
@@ -83,8 +87,23 @@ export function createRaceManager({length=FINISH,random=Math.random}={}) {
         x0-ai.x,x1-ai.x,d0-ai.distance,d1-ai.distance-ai.p.speed*dt
       ));
     },
+    recordNearMiss(powertrain) {
+      if(!player || player.status!=='racing') return null;
+      player.nearMissCount=(player.nearMissCount||0)+1;
+      player.combo=Math.min(4,(comboTimer>0?player.combo:0)+1);
+      comboTimer=4.0;
+      const creditsAdded=10*player.combo;
+      player.nearMissBonusCredits=(player.nearMissBonusCredits||0)+creditsAdded;
+      let nosAdded=0;
+      if(powertrain && typeof powertrain.nosRemaining==='number') {
+        const before=powertrain.nosRemaining;
+        powertrain.nosRemaining=Math.min(100,before+12);
+        nosAdded=powertrain.nosRemaining-before;
+      }
+      return {combo:player.combo,count:player.nearMissCount,nosAdded,creditsAdded};
+    },
     failPlayer(reason='Race ended') {
-      if(player.status==='racing') {player.status='failed';player.failure=reason;}
+      if(player.status==='racing') {player.status='failed';player.failure=reason;player.combo=0;comboTimer=0;}
     },
     get done() {return !!player && player.status!=='racing' && opponents.every(a=>a.status!=='racing');},
     get launched() {return launched;},
