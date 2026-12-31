@@ -55,7 +55,7 @@ export function createFeedback(scene, car) {
   });
   const underMat=new THREE.MeshBasicMaterial({
     color:0x00f0ff,map:underTex,transparent:true,opacity:.32,
-    blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide
+    blending:THREE.AdditiveBlending,depthWrite:false
   });
   const underglow=new THREE.Mesh(new THREE.PlaneGeometry(3.2,5.8),underMat);
   underglow.rotation.x=-Math.PI/2;
@@ -72,7 +72,7 @@ export function createFeedback(scene, car) {
   });
   const beamMat=new THREE.MeshBasicMaterial({
     color:0xeef7ff,map:beamTex,transparent:true,opacity:.12,
-    blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide
+    blending:THREE.AdditiveBlending,depthWrite:false
   });
   const beams=[];
   for(const side of [-1,1]) {

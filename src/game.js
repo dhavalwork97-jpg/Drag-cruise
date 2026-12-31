@@ -289,6 +289,7 @@ const neonGroup=new THREE.Group();neonGroup.visible=false;scene.add(neonGroup);
     magStrips.setMatrixAt(i,dummy.matrix);
   });
   neonGroup.add(posts,bars,cyanStrips,magStrips);
+  for(const m of [neonGroup,posts,bars,cyanStrips,magStrips]) {m.matrixAutoUpdate=false;m.updateMatrix();}
 }
 
 // Initialize Drag Subsystems
@@ -566,7 +567,7 @@ document.querySelectorAll('#pad button').forEach(b=>{
 });
 
 let d=0,off=0,v=0,t=0,racing=false,started=false,clock=0,lean=0,pitch=0,frames=0,slow=0;
-let previousSpeed=0,shiftPulse=0,impact=0,mirrorClock=0,lastSharp=null;
+let previousSpeed=0,shiftPulse=0,impact=0,mirrorClock=0,lastSharp=null,lastFov=0;
 let greenLeft=0,shadowClock=0,hudClock=0,audioClock=0,lastRender=0,contextLost=false;
 const shiftRatings=new Set(['EARLY','GOOD','PERFECT','LATE']);
 const trafficHit=(dist,x)=>trafficManager.occupied(dist,x);
@@ -932,7 +933,7 @@ function loop(now){
     fovBoost+=(targetFovBoost-fovBoost)*(1-Math.exp(-dt*7));
     cam.fov = 65 + fovBoost;
   }
-  cam.updateProjectionMatrix();
+  if(Math.abs(cam.fov-lastFov)>.01) {cam.updateProjectionMatrix();lastFov=cam.fov;}
   const sl=$('speed-lines');
   if(sl) sl.style.opacity=started?(nosActive?'0.85':v>55?String(Math.min(0.65,(v-55)/35)):'0'):'0';
 
