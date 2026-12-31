@@ -936,8 +936,8 @@ function loop(now){
   const sl=$('speed-lines');
   if(sl) sl.style.opacity=started?(nosActive?'0.85':v>55?String(Math.min(0.65,(v-55)/35)):'0'):'0';
 
-  look.o.blur = v > 15 ? .45 * v / 55 : 0;
-  if(lastSharp!==active) { look.sharp(car); lastSharp=active; }
+  look.o.blur = 0;
+  if(lastSharp!==active) { look.sharp(active.obj); lastSharp=active; }
   sun.follow(car.position);
   mirrorClock+=dt;
   if(mirrorRefresh>0) {mirror.update();mirrorRefresh--;}
