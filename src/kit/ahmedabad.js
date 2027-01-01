@@ -29,7 +29,7 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
     return t;
   };
 
-  const curvedRibbon = (a, b, y, mat, from = -80, to = length + 400, step = 6) => {
+  const curvedRibbon = (a, b, y, mat, from = -80, to = length + 400, step = 3) => {
     const v = [], idx = [], uv = [];
     let n = 0;
     for (let d = from; d <= to; d += step, n++) {
@@ -51,13 +51,62 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
 
   // Curved urban ground planes flanking left and right of the highway/river
   const groundMat = new THREE.MeshStandardMaterial({ color: 0xbda689, roughness: 0.92 });
-  const leftGround = curvedRibbon(-260, -halfWidth - 0.5, -0.09, groundMat);
+  const leftGround = curvedRibbon(-260, -halfWidth - 6.4, -0.09, groundMat);
   leftGround.receiveShadow = true;
   group.add(leftGround);
-  const shoulderRight = curvedRibbon(halfWidth + 0.5, halfWidth + 12, -0.06, groundMat);
+  const shoulderRight = curvedRibbon(halfWidth + 5.8, halfWidth + 12, -0.06, groundMat);
   group.add(shoulderRight);
   const rightGround = curvedRibbon(halfWidth + 72, halfWidth + 320, -0.09, groundMat);
   group.add(rightGround);
+
+  // Raised tiled urban sidewalks / footpaths along both sides
+  const paverTex = makeTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#c9bfb2';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(70, 62, 54, 0.35)';
+    g.lineWidth = 2;
+    for (let y = 0; y < h; y += 16) {
+      g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+      const shift = (y / 16) % 2 === 0 ? 0 : 12;
+      for (let x = shift; x < w; x += 24) {
+        g.fillStyle = ((x + y) / 16) % 3 === 0 ? 'rgba(186, 120, 96, 0.25)' : 'rgba(255, 248, 236, 0.16)';
+        g.fillRect(x + 1, y + 1, 22, 14);
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 16); g.stroke();
+      }
+    }
+  });
+  if (paverTex) { paverTex.wrapS = paverTex.wrapT = THREE.RepeatWrapping; paverTex.repeat.set(1, 6); }
+  const sidewalkMat = new THREE.MeshStandardMaterial({ map: paverTex, color: 0xd8cec2, roughness: 0.88 });
+  const leftWalk = curvedRibbon(-halfWidth - 6.6, -halfWidth - 0.55, 0.06, sidewalkMat);
+  leftWalk.receiveShadow = true;
+  group.add(leftWalk);
+  const rightWalk = curvedRibbon(halfWidth + 0.55, halfWidth + 6.0, 0.06, sidewalkMat);
+  rightWalk.receiveShadow = true;
+  group.add(rightWalk);
+
+  // Riverfront steel railing bordering the right promenade overlooking the Sabarmati
+  const railEdgeMat = new THREE.MeshStandardMaterial({ color: 0x3f4c59, metalness: 0.55, roughness: 0.45 });
+  const railEdgePosts = [];
+  for (let d = -36; d < length + 140; d += 5) railEdgePosts.push(d);
+  const edgeRailGeo = new THREE.BoxGeometry(0.1, 0.1, 5.15);
+  const edgePostGeo = new THREE.BoxGeometry(0.1, 1.05, 0.1);
+  const edgeRails = new THREE.InstancedMesh(edgeRailGeo, railEdgeMat, railEdgePosts.length);
+  const edgePosts = new THREE.InstancedMesh(edgePostGeo, railEdgeMat, railEdgePosts.length);
+  railEdgePosts.forEach((d, i) => {
+    const cx = curve(d);
+    const ry = -Math.atan((curve(d + 2.5) - curve(d - 2.5)) / 5);
+    dummy.position.set(cx + halfWidth + 11.4, 0.98, -d);
+    dummy.rotation.set(0, ry, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    edgeRails.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(cx + halfWidth + 11.4, 0.52, -d);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    edgePosts.setMatrixAt(i, dummy.matrix);
+  });
+  edgeRails.frustumCulled = false; edgePosts.frustumCulled = false;
+  group.add(freeze(edgeRails), freeze(edgePosts));
 
   // Clearly visible Sabarmati riverfront water channel on the right side
   const riverTex = makeTex(256, 256, (g, w, h) => {
@@ -166,25 +215,33 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
 
   const bldgColors = [0xf2e4ce, 0xe8c7a3, 0xd9a78b, 0xcad6d1, 0xe6d3b3, 0xd4b59e, 0xc8d8e4];
   const bldgEntries = [];
-  for (let d = -20; d < length + 180; d += 18) {
-    const wL = range(9, 16), hL = range(9, 32), depL = range(10, 16);
-    bldgEntries.push([curve(d) - halfWidth - 13 - wL / 2, hL / 2 - 0.5, -d, wL, hL, depL, bldgColors[Math.floor(random() * bldgColors.length)]]);
-    if (random() > 0.28) {
-      const w2 = range(11, 20), h2 = range(18, 46), dep2 = range(11, 18);
-      bldgEntries.push([curve(d) - halfWidth - 34 - w2 / 2, h2 / 2 - 0.5, -d + range(-6, 6), w2, h2, dep2, bldgColors[Math.floor(random() * bldgColors.length)]]);
+  const shopEntries = [];
+  const shopColors = [0xe85d04, 0x0c6b3d, 0xc1121f, 0xf2b705, 0x1d3557, 0x2a9d8f, 0x9b2226];
+  for (let d = -20; d < length + 180; d += 14) {
+    const cx = curve(d);
+    const ry = -Math.atan((curve(d + 2) - curve(d - 2)) / 4);
+    const wL = range(9, 14), hL = range(10, 32), depL = range(9, 13);
+    bldgEntries.push([cx - halfWidth - 9.2 - wL / 2, hL / 2 - 0.5, -d, wL, hL, depL, ry, bldgColors[Math.floor(random() * bldgColors.length)]]);
+    // Colorful ground-floor market/shopfront awnings overhanging the left city sidewalk edge
+    if (random() > 0.12) {
+      shopEntries.push([cx - halfWidth - 8.1, 3.05, -d, 2.2, 0.22, depL * 0.78, ry, shopColors[Math.floor(random() * shopColors.length)]]);
     }
-    if (random() > 0.15) {
+    if (random() > 0.22) {
+      const w2 = range(11, 19), h2 = range(20, 48), dep2 = range(11, 16);
+      bldgEntries.push([cx - halfWidth - 28 - w2 / 2, h2 / 2 - 0.5, -d + range(-5, 5), w2, h2, dep2, ry, bldgColors[Math.floor(random() * bldgColors.length)]]);
+    }
+    if (random() > 0.2) {
       const wR = range(10, 18), hR = range(12, 36), depR = range(10, 16);
-      bldgEntries.push([curve(d) + halfWidth + 74 + wR / 2, hR / 2 - 0.5, -d, wR, hR, depR, bldgColors[Math.floor(random() * bldgColors.length)]]);
+      bldgEntries.push([cx + halfWidth + 74 + wR / 2, hR / 2 - 0.5, -d, wR, hR, depR, ry, bldgColors[Math.floor(random() * bldgColors.length)]]);
     }
   }
   const bldgGeo = new THREE.BoxGeometry(1, 1, 1);
   const bldgMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.82 });
   const buildings = new THREE.InstancedMesh(bldgGeo, bldgMat, bldgEntries.length);
   const bc = new THREE.Color();
-  bldgEntries.forEach(([x, y, z, sx, sy, sz, col], i) => {
+  bldgEntries.forEach(([x, y, z, sx, sy, sz, ry, col], i) => {
     dummy.position.set(x, y, z);
-    dummy.rotation.set(0, 0, 0);
+    dummy.rotation.set(0, ry, 0);
     dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
     buildings.setMatrixAt(i, dummy.matrix);
@@ -193,6 +250,21 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
   buildings.frustumCulled = false;
   buildings.receiveShadow = true;
   group.add(freeze(buildings));
+
+  if (shopEntries.length > 0) {
+    const awningMatShop = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
+    const shopAwnings = new THREE.InstancedMesh(bldgGeo, awningMatShop, shopEntries.length);
+    shopEntries.forEach(([x, y, z, sx, sy, sz, ry, col], i) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, ry, -0.18);
+      dummy.scale.set(sx, sy, sz);
+      dummy.updateMatrix();
+      shopAwnings.setMatrixAt(i, dummy.matrix);
+      shopAwnings.setColorAt(i, bc.setHex(col));
+    });
+    shopAwnings.frustumCulled = false;
+    group.add(freeze(shopAwnings));
+  }
 
   // Green Indian NH-style overhead Gujarati direction signboards
   const overheadSigns = [
@@ -353,11 +425,14 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
   treeZ.forEach((z, i) => {
     const cx = curve(z);
     for (const [k, s] of [[0, -1], [1, 1]]) {
-      const tx = cx + s * (halfWidth + 6.8);
+      const tx = cx + s * (s < 0 ? halfWidth + 6.4 : halfWidth + 6.8);
       dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
       dummy.position.set(tx, 1.9, -z); dummy.updateMatrix();
       trunks.setMatrixAt(i * 2 + k, dummy.matrix);
-      dummy.position.set(tx, 4.4, -z); dummy.scale.set(1.1, 0.82, 1.1); dummy.updateMatrix();
+      dummy.position.set(tx, 4.4, -z);
+      if (s < 0) dummy.scale.set(0.85, 0.85, 0.85);
+      else dummy.scale.set(1.1, 0.82, 1.1);
+      dummy.updateMatrix();
       crowns.setMatrixAt(i * 2 + k, dummy.matrix);
     }
   });
@@ -383,8 +458,142 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
   lPoles.frustumCulled = false; lHeads.frustumCulled = false;
   group.add(freeze(lPoles), freeze(lHeads));
 
+  // Yellow/black curve chevron warning signs on the outside of sharp city bends
+  const chevronTex = makeTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#f2b705';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#181a1e';
+    g.beginPath();
+    g.moveTo(w * 0.25, 0); g.lineTo(w * 0.58, 0);
+    g.lineTo(w * 0.9, h * 0.5); g.lineTo(w * 0.58, h);
+    g.lineTo(w * 0.25, h); g.lineTo(w * 0.58, h * 0.5);
+    g.closePath();
+    g.fill();
+  });
+  const chevronSpots = [];
+  for (let d = 55; d < length + 40; d += 18) {
+    const curv = (curve(d + 6) - 2 * curve(d) + curve(d - 6)) / 36;
+    if (Math.abs(curv) > 0.011) {
+      chevronSpots.push({ d, side: curv > 0 ? -1 : 1 });
+    }
+  }
+  if (chevronSpots.length > 0) {
+    const chevMat = new THREE.MeshBasicMaterial({ map: chevronTex, side: THREE.DoubleSide });
+    const chevGeo = new THREE.PlaneGeometry(0.95, 0.95);
+    const chevPostGeo = new THREE.BoxGeometry(0.08, 1.5, 0.08);
+    const chevBoards = new THREE.InstancedMesh(chevGeo, chevMat, chevronSpots.length);
+    const chevPosts = new THREE.InstancedMesh(chevPostGeo, poleMat, chevronSpots.length);
+    chevronSpots.forEach(({ d, side }, i) => {
+      const cx = curve(d);
+      const tx = cx + side * (halfWidth + 2.55);
+      const ry = -Math.atan((curve(d + 2) - curve(d - 2)) / 4);
+      dummy.position.set(tx, 0.75, -d);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      chevPosts.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(tx, 1.55, -d);
+      dummy.rotation.set(0, ry + (side > 0 ? 0 : Math.PI), 0);
+      dummy.updateMatrix();
+      chevBoards.setMatrixAt(i, dummy.matrix);
+    });
+    chevBoards.frustumCulled = false; chevPosts.frustumCulled = false;
+    group.add(freeze(chevPosts), freeze(chevBoards));
+  }
+
+  // Animated pedestrians walking along both sidewalks (safely behind the guardrail at ±(halfWidth + 2.3))
+  const pedCount = 72;
+  const peds = [];
+  const shirtColors = [0xe85d04, 0x2a9d8f, 0xc1121f, 0xf2b705, 0xf4f4f2, 0x264653, 0xd63384, 0x1d4ed8, 0x4f772d];
+  const pantColors = [0x1f2937, 0x374151, 0x4b5563, 0x1e3a5f, 0x3e2723];
+  const skinColors = [0x8d5524, 0xa06434, 0xb87a4b, 0x7c4a21];
+  for (let i = 0; i < pedCount; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    peds.push({
+      d: range(20, length - 40),
+      offset: side * range(halfWidth + 3.4, halfWidth + 5.0),
+      dir: random() > 0.5 ? 1 : -1,
+      speed: range(1.1, 2.2),
+      phase: range(0, Math.PI * 2),
+      scale: range(0.92, 1.12),
+      shirt: shirtColors[i % shirtColors.length],
+      pant: pantColors[Math.floor(random() * pantColors.length)],
+      skin: skinColors[Math.floor(random() * skinColors.length)]
+    });
+  }
+  const torsoGeo = new THREE.BoxGeometry(0.42, 0.62, 0.24);
+  const headGeo = new THREE.SphereGeometry(0.16, 7, 6);
+  const legGeo = new THREE.BoxGeometry(0.15, 0.72, 0.16);
+  const pedTorso = new THREE.InstancedMesh(torsoGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 }), pedCount);
+  const pedHead = new THREE.InstancedMesh(headGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 }), pedCount);
+  const pedLegL = new THREE.InstancedMesh(legGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), pedCount);
+  const pedLegR = new THREE.InstancedMesh(legGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), pedCount);
+  const pedCol = new THREE.Color();
+  peds.forEach((p, i) => {
+    pedTorso.setColorAt(i, pedCol.setHex(p.shirt));
+    pedHead.setColorAt(i, pedCol.setHex(p.skin));
+    pedLegL.setColorAt(i, pedCol.setHex(p.pant));
+    pedLegR.setColorAt(i, pedCol.setHex(p.pant));
+  });
+  for (const m of [pedTorso, pedHead, pedLegL, pedLegR]) {
+    m.frustumCulled = false;
+    group.add(m);
+  }
+
+  const updatePeds = (clock, dt) => {
+    const move = dt > 0 ? Math.min(dt, 0.05) : 0;
+    const prevOrder = dummy.rotation.order;
+    dummy.rotation.order = 'YXZ';
+    for (let i = 0; i < pedCount; i++) {
+      const p = peds[i];
+      p.d += p.dir * p.speed * move;
+      if (p.d > length + 80) p.d = 10;
+      else if (p.d < 10) p.d = length + 80;
+      const cx = curve(p.d);
+      const x = cx + p.offset;
+      const z = -p.d;
+      const ry = -Math.atan((curve(p.d + 1.5) - curve(p.d - 1.5)) / 3) + (p.dir < 0 ? Math.PI : 0);
+      const swing = Math.sin(clock * (3.6 + p.speed * 1.4) + p.phase) * 0.42;
+      const bob = Math.abs(Math.sin(clock * (3.6 + p.speed * 1.4) + p.phase)) * 0.04;
+      const s = p.scale;
+      const baseY = 0.06;
+
+      // Torso
+      dummy.position.set(x, baseY + (1.06 + bob) * s, z);
+      dummy.rotation.set(0, ry, 0);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      pedTorso.setMatrixAt(i, dummy.matrix);
+
+      // Head
+      dummy.position.set(x, baseY + (1.56 + bob) * s, z);
+      dummy.updateMatrix();
+      pedHead.setMatrixAt(i, dummy.matrix);
+
+      // Left & Right swinging legs offset perpendicular to facing angle
+      const sideX = Math.cos(ry) * 0.11 * s;
+      const sideZ = -Math.sin(ry) * 0.11 * s;
+      dummy.position.set(x - sideX, baseY + 0.36 * s, z - sideZ);
+      dummy.rotation.set(swing, ry, 0);
+      dummy.updateMatrix();
+      pedLegL.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x + sideX, baseY + 0.36 * s, z + sideZ);
+      dummy.rotation.set(-swing, ry, 0);
+      dummy.updateMatrix();
+      pedLegR.setMatrixAt(i, dummy.matrix);
+    }
+    dummy.rotation.order = prevOrder;
+    pedTorso.instanceMatrix.needsUpdate = true;
+    pedHead.instanceMatrix.needsUpdate = true;
+    pedLegL.instanceMatrix.needsUpdate = true;
+    pedLegR.instanceMatrix.needsUpdate = true;
+  };
+  updatePeds(0, 0);
+
   return {
     group,
-    select(trackId) { group.visible = trackId === 'ahmedabad'; }
+    select(trackId) { group.visible = trackId === 'ahmedabad'; },
+    update(clock, dt = 0) { if (group.visible) updatePeds(clock, dt); }
   };
 }

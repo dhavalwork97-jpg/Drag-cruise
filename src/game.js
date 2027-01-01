@@ -30,7 +30,7 @@ import {createPaintManager} from './kit/garage.js';
 
 const $=id=>document.getElementById(id),LEN=1500,WORLD_LEN=Math.max(LEN,DRAG_LEN),HALF=7,rnd=(a,b)=>a+Math.random()*(b-a);
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
-const curve=d=>Math.sin(d/90)*16+Math.sin(d/42)*8+Math.sin(d/160)*18;
+const curve=d=>Math.sin(d/60)*22-Math.sin(d/27)*11+Math.sin(d/140)*18;
 $('go').disabled=true;$('go').textContent='Building…';
 const loadStage=async label=>{
   $('load-status').textContent=label;
@@ -1062,6 +1062,7 @@ function loop(now){
   }
   feedback.update(dt,nosActive,shiftPulse,clock);
   scenery.update(clock);
+  ahmedabad.update(clock, dt);
 
   if (Math.abs(off) > HALF - 1 && v > 3) {
     for (const s of [-0.8, 0.8]) spray.emit({x: x + s, y: 0, z: -d + 1.4}, {x: 0, y: 0, z: -v}, Math.min(1, v / 16));

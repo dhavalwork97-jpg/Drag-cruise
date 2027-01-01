@@ -55,7 +55,7 @@ export function createRiverfrontScenery(scene, curve, length, halfWidth = 7) {
   skyDome.frustumCulled = false;
   scene.add(skyDome);
 
-  const curvedRibbon = (a, b, y, mat, from = -80, to = length + 400, step = 6) => {
+  const curvedRibbon = (a, b, y, mat, from = -80, to = length + 400, step = 3) => {
     const v = [], idx = [], uv = [];
     let n = 0;
     for (let d = from; d <= to; d += step, n++) {
