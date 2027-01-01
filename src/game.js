@@ -587,7 +587,7 @@ function setMode(mode) {
   showProgress();
 
   if (isDrag) {
-    $('instructions').innerHTML = '<b>W / Up:</b> Gas &bull; <b>S / Down:</b> Brake<br><b>A/D:</b> Lanes &bull; <b>Shift / Ctrl:</b> Gears<br><b>Hold Space:</b> Boost<br><span style="color:#009966;font-weight:700;">Hold gas to stage RPM. Launch on green.</span>';
+    $('instructions').innerHTML = '<b>W / Up:</b> Gas &bull; <b>S / Down:</b> Brake<br><b>A/D / Left/Right:</b> Steer &bull; <b>Shift / Ctrl:</b> Gears<br><b>Hold Space:</b> Boost<br><span style="color:#009966;font-weight:700;">Hold gas to stage RPM. Launch on green.</span>';
     $('btn-up').textContent = '▲ SHIFT'; $('btn-up').dataset.k = 'Shift';
     $('btn-down').textContent = '▼ CTRL'; $('btn-down').dataset.k = 'Control';
   } else {
@@ -677,7 +677,7 @@ addEventListener('keydown',e=>{
   if(e.key==='Enter' && raceState==='COUNTDOWN') {
     e.preventDefault();falseStart=true;return;
   }
-  if(e.repeat && gameMode==='drag' && ['Shift','Control','ArrowLeft','ArrowRight','a','A','d','D'].includes(e.key)) return;
+  if(e.repeat && gameMode==='drag' && ['Shift','Control'].includes(e.key)) return;
   if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Shift','Control',' '].includes(key)) {
     if (e.key !== 'F5' && e.key !== 'F12') e.preventDefault();
   }
@@ -692,18 +692,6 @@ addEventListener('keydown',e=>{
     }
     if (e.key === 'Control') {
       powertrain.shiftDown();
-      return;
-    }
-    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
-      lanes.moveLeft();
-      if (lanes.justShifted && dragAudio) dragAudio.playTireSkid();
-      lanes.justShifted = false;
-      return;
-    }
-    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
-      lanes.moveRight();
-      if (lanes.justShifted && dragAudio) dragAudio.playTireSkid();
-      lanes.justShifted = false;
       return;
     }
   }
@@ -729,18 +717,6 @@ document.querySelectorAll('#pad button').forEach(b=>{
       }
       if (k === 'Control') {
         powertrain.shiftDown();
-        return;
-      }
-      if (k === 'ArrowLeft') {
-        lanes.moveLeft();
-        if (lanes.justShifted && dragAudio) dragAudio.playTireSkid();
-        lanes.justShifted = false;
-        return;
-      }
-      if (k === 'ArrowRight') {
-        lanes.moveRight();
-        if (lanes.justShifted && dragAudio) dragAudio.playTireSkid();
-        lanes.justShifted = false;
         return;
       }
     }
@@ -820,7 +796,7 @@ function shiftUp() {
 $('go').onclick=()=>{
   sound();
   d=0;off=0;v=0;t=0;
-  previousSpeed=0;impact=shiftPulse=0;
+  previousSpeed=0;impact=shiftPulse=0;cruiseSteer=cruiseLatVel=0;
   greenLeft=0;
   started=true;
   paused=false;document.body.classList.add('playing');document.body.classList.remove('paused');
@@ -905,8 +881,30 @@ function loop(now){
           feedback.triggerShockwave(0x00ffaa);
         }
         if(race.launched) powertrain.update(dt,throttle,false,throttle && !!(keys[' '] || keys.Space),!!keys.ArrowDown);
-        lanes.update(dt, powertrain.speed);
         v=powertrain.speed;d+=v*dt;
+        // Same smooth continuous steering feel as Cruise mode
+        const steerInput = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+        const steerRate = steerInput !== 0 ? 7.5 : 10.5;
+        cruiseSteer += (steerInput - cruiseSteer) * (1 - Math.exp(-dt * steerRate));
+        const speedTurn = Math.min(1, v / 14) * (1 - Math.max(0, v - 50) / 140);
+        const targetLatVel = cruiseSteer * 11.8 * speedTurn;
+        cruiseLatVel += (targetLatVel - cruiseLatVel) * (1 - Math.exp(-dt * 9.0));
+        lanes.prevX = lanes.xOffset;
+        lanes.xOffset += cruiseLatVel * dt;
+        const maxDragOff = HALF - 0.9;
+        if (Math.abs(lanes.xOffset) > maxDragOff) {
+          const side = Math.sign(lanes.xOffset);
+          lanes.xOffset = side * maxDragOff;
+          cruiseLatVel = -side * Math.max(1.5, Math.abs(cruiseLatVel) * 0.35);
+          shake = Math.max(shake, 0.22);
+          feedback.emit('spark', curve(d) + lanes.xOffset, 0.4, -d, -side * 2, 1.2, v * 0.25, 10);
+          if (dragAudio) dragAudio.playTireSkid();
+        }
+        const tiltFactor = 1 - Math.exp(-dt * 12.0);
+        const targetRoll = Math.max(-0.055, Math.min(0.055, -cruiseLatVel * 0.0045));
+        const targetYaw = Math.max(-0.14, Math.min(0.14, -cruiseLatVel * 0.011));
+        lanes.roll += (targetRoll - lanes.roll) * tiltFactor;
+        lanes.yaw += (targetYaw - lanes.yaw) * tiltFactor;
         const hit=race.launched && (trafficManager.hitAt(oldD,d,oldX,lanes.xOffset) ||
           race.hitOpponent(oldD,d,oldX,lanes.xOffset,dt));
         if(hit || powertrain.isBlown) {
