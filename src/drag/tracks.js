@@ -78,7 +78,35 @@ export const TRACKS = {
       cliffTint: '#1a2033',
       seaVisible: false,
       gullsVisible: false,
-      neonVisible: true
+      neonVisible: true,
+      ahmedabadVisible: false
+    }
+  },
+
+  ahmedabad: {
+    id: 'ahmedabad',
+    name: 'Ahmedabad',
+    subtitle: 'SG Highway & Sabarmati riverfront cruise with Gujarati signboards',
+    lighting: {
+      sunColor: 0xffe8c2,
+      sunIntensity: 2.9,
+      fogColor: '#f0d8ba',
+      fogDensity: 0.0019,
+      exposure: 1.08,
+      contrast: 1.24,
+      bloom: 0.14
+    },
+    road: {
+      tint: '#5a5856',
+      wet: 0.08,
+      roughness: 0.85
+    },
+    terrain: {
+      cliffTint: '#bda689',
+      seaVisible: false,
+      gullsVisible: false,
+      neonVisible: false,
+      ahmedabadVisible: true
     }
   }
 };

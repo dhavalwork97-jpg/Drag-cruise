@@ -4,6 +4,7 @@ import {sky,surface,ready,Look,Spray,rock} from './kit/look.js';
 import {car as buildCar} from './kit/car.js';
 import {Mirror} from './kit/steel.js';
 import {createScenery} from './kit/scenery.js';
+import {createAhmedabadScenery} from './kit/ahmedabad.js';
 import {createFeedback} from './kit/feedback.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
@@ -249,6 +250,7 @@ const coast=new THREE.Group();
 for(const object of scene.children.slice(coastStart)) coast.add(object);
 scene.add(coast);
 const scenery=createScenery(scene,curve,WORLD_LEN);
+const ahmedabad=createAhmedabadScenery(scene,curve,WORLD_LEN,HALF);
 
 // finish line markers
 const red=std(0x6e1a12,{metalness:.4,roughness:.5});
@@ -612,6 +614,7 @@ function switchTrack(trackId) {
   applyCarVisuals();
   coast.visible=trackId==='sunset';
   scenery.select(trackId);
+  ahmedabad.select(trackId);
   look.u.uHeat.value=trackId==='desert'?1:0;
   look.prev=null;
   mirrorRefresh=6;ren.shadowMap.needsUpdate=true;
