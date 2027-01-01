@@ -123,7 +123,7 @@ export function createTrafficManager(THREE=null,scene=null,offsets=LANE_OFFSETS)
     },
     ahead(d,x,speed) {
       return this.vehicles.some(v=>Math.abs(x-offsets[v.lane])<1.6 && v.d>d &&
-        speed>v.speed+1 && v.d-d<9+(speed-v.speed)**2/55);
+        (v.d-d<6 || speed>v.speed+0.25 && v.d-d<9+(speed-v.speed)**2/55));
     },
     laneClear(d,x,speed) {
       return !this.vehicles.some(v=>Math.abs(x-offsets[v.lane])<1.6 &&
