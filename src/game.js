@@ -5,6 +5,7 @@ import {car as buildCar} from './kit/car.js';
 import {Mirror} from './kit/steel.js';
 import {createScenery} from './kit/scenery.js';
 import {createAhmedabadScenery} from './kit/ahmedabad.js';
+import {createRiverfrontScenery} from './kit/riverfront.js';
 import {createFeedback} from './kit/feedback.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
@@ -29,7 +30,7 @@ import {createPaintManager} from './kit/garage.js';
 
 const $=id=>document.getElementById(id),LEN=1500,WORLD_LEN=Math.max(LEN,DRAG_LEN),HALF=7,rnd=(a,b)=>a+Math.random()*(b-a);
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
-const curve=d=>Math.sin(d/90)*14+Math.sin(d/41)*5;
+const curve=d=>Math.sin(d/90)*16+Math.sin(d/42)*8+Math.sin(d/160)*18;
 $('go').disabled=true;$('go').textContent='Building…';
 const loadStage=async label=>{
   $('load-status').textContent=label;
@@ -88,7 +89,7 @@ function ribbon(a,b,y,m,from=-60,to=WORLD_LEN+400){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals();
   const o=add(g,m);o.castShadow=false;return o;
 }
-const CX='(vWp.x-sin(-vWp.z/90.)*14.-sin(-vWp.z/41.)*5.)';
+const CX='(vWp.x-sin(-vWp.z/90.)*16.-sin(-vWp.z/42.)*8.-sin(-vWp.z/160.)*18.)';
 const roadMat=surface('asphalt_02',{metres:3,wet:.24,top:true,key:'road',hook:{
   low:`.16*smoothstep(5.,6.9,abs(${CX}))+.08*smoothstep(.6,0.,abs(abs(abs(${CX})-3.2)-.9))`,
   color:`{float a=abs(${CX});float line=step(6.45,a)*step(a,6.7)+(step(a,.09)+step(abs(a-3.5),.06))*step(fract(-vWp.z/10.),.45);
@@ -251,6 +252,7 @@ for(const object of scene.children.slice(coastStart)) coast.add(object);
 scene.add(coast);
 const scenery=createScenery(scene,curve,WORLD_LEN);
 const ahmedabad=createAhmedabadScenery(scene,curve,WORLD_LEN,HALF);
+const riverfront=createRiverfrontScenery(scene,curve,WORLD_LEN,HALF);
 
 // finish line markers
 const red=std(0x6e1a12,{metalness:.4,roughness:.5});
@@ -337,129 +339,6 @@ ren.shadowMap.autoUpdate=false;
 const spray=new Spray(scene,{sun,color:'#b39b76',size:1.2});
 await ready();
 
-// Midnight Neon synthwave night sky dome (stars + violet/cyan horizon)
-const nightSkyTex=new THREE.CanvasTexture(canvas(1024,512,g=>{
-  const grad=g.createLinearGradient(0,0,0,512);
-  grad.addColorStop(0,'#030510');
-  grad.addColorStop(0.36,'#090f28');
-  grad.addColorStop(0.49,'#261044');
-  grad.addColorStop(0.53,'#102e4e');
-  grad.addColorStop(0.62,'#060914');
-  grad.addColorStop(1,'#04060d');
-  g.fillStyle=grad;g.fillRect(0,0,1024,512);
-  // Subtle horizon glow bands
-  const mag=g.createLinearGradient(0,220,0,285);
-  mag.addColorStop(0,'rgba(255,43,214,0)');
-  mag.addColorStop(0.5,'rgba(255,43,214,0.22)');
-  mag.addColorStop(1,'rgba(0,240,255,0)');
-  g.fillStyle=mag;g.fillRect(0,220,1024,65);
-  // Crisp starfield in upper sky
-  for(let i=0;i<260;i++){
-    const sx=rnd(0,1024),sy=rnd(8,215),sr=rnd(0.5,1.6);
-    const a=rnd(0.35,0.95);
-    g.fillStyle=i%7===0?`rgba(120,240,255,${a})`:i%11===0?`rgba(255,150,235,${a})`:`rgba(255,255,255,${a})`;
-    g.fillRect(sx,sy,sr,sr);
-  }
-}));
-nightSkyTex.colorSpace=THREE.SRGBColorSpace;
-const nightSky=new THREE.Mesh(
-  new THREE.SphereGeometry(2200,32,16),
-  new THREE.MeshBasicMaterial({map:nightSkyTex,side:THREE.BackSide,depthWrite:false,fog:false})
-);
-nightSky.visible=false;nightSky.frustumCulled=false;scene.add(nightSky);
-
-// Midnight Neon instanced highway gantries, glowing strips, cat's eyes & city skyline
-const neonGroup=new THREE.Group();neonGroup.visible=false;scene.add(neonGroup);
-{
-  const dummy=new THREE.Object3D();
-  const cyanMat=new THREE.MeshBasicMaterial({color:0x00f0ff});
-  const magMat=new THREE.MeshBasicMaterial({color:0xff2bd6});
-  const amberMat=new THREE.MeshBasicMaterial({color:0xffc864});
-  const postMat=new THREE.MeshStandardMaterial({color:0x101624,roughness:.55,metalness:.65});
-  const gantryZ=[];for(let z=60;z<=WORLD_LEN;z+=90)gantryZ.push(z);
-  const stripZ=[];for(let z=12;z<=WORLD_LEN;z+=18)stripZ.push(z);
-  const catZ=[];for(let z=10;z<=WORLD_LEN;z+=10)catZ.push(z);
-  const poleZ=[];for(let z=24;z<=WORLD_LEN;z+=36)poleZ.push(z);
-
-  const posts=new THREE.InstancedMesh(new THREE.BoxGeometry(.42,8.4,.42),postMat,gantryZ.length*2);
-  const bars=new THREE.InstancedMesh(new THREE.BoxGeometry(HALF*2+1.6,.24,.4),cyanMat,gantryZ.length);
-  const subBars=new THREE.InstancedMesh(new THREE.BoxGeometry(HALF*2+.8,.14,.28),magMat,gantryZ.length);
-  const cyanStrips=new THREE.InstancedMesh(new THREE.BoxGeometry(.18,.14,7.2),cyanMat,stripZ.length);
-  const magStrips=new THREE.InstancedMesh(new THREE.BoxGeometry(.18,.14,7.2),magMat,stripZ.length);
-  const catEyes=new THREE.InstancedMesh(new THREE.BoxGeometry(.16,.04,.38),cyanMat,catZ.length*3);
-  const lampPoles=new THREE.InstancedMesh(new THREE.BoxGeometry(.14,5.6,.14),postMat,poleZ.length*2);
-  const lampHeads=new THREE.InstancedMesh(new THREE.BoxGeometry(.95,.14,.32),amberMat,poleZ.length*2);
-
-  gantryZ.forEach((z,i)=>{
-    const cx=curve(z);
-    for(const [k,s] of [[0,-1],[1,1]]){
-      dummy.position.set(cx+s*(HALF+.85),4.2,-z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
-      posts.setMatrixAt(i*2+k,dummy.matrix);
-    }
-    dummy.position.set(cx,8.25,-z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
-    bars.setMatrixAt(i,dummy.matrix);
-    dummy.position.set(cx,7.75,-z);dummy.updateMatrix();
-    subBars.setMatrixAt(i,dummy.matrix);
-  });
-  stripZ.forEach((z,i)=>{
-    const cx=curve(z),tan=(curve(z+2)-cx)/2,ry=-Math.atan(tan);
-    dummy.position.set(cx-(HALF+.2),.14,-z);dummy.rotation.set(0,ry,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
-    cyanStrips.setMatrixAt(i,dummy.matrix);
-    dummy.position.set(cx+(HALF+.2),.14,-z);dummy.rotation.set(0,ry,0);dummy.updateMatrix();
-    magStrips.setMatrixAt(i,dummy.matrix);
-  });
-  catZ.forEach((z,i)=>{
-    const cx=curve(z);
-    [-3.5,0,3.5].forEach((lx,li)=>{
-      dummy.position.set(cx+lx,.025,-z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
-      catEyes.setMatrixAt(i*3+li,dummy.matrix);
-    });
-  });
-  poleZ.forEach((z,i)=>{
-    const cx=curve(z);
-    for(const [k,s] of [[0,-1],[1,1]]){
-      dummy.position.set(cx+s*(HALF+1.8),2.8,-z);dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
-      lampPoles.setMatrixAt(i*2+k,dummy.matrix);
-      dummy.position.set(cx+s*(HALF+1.35),5.62,-z);dummy.updateMatrix();
-      lampHeads.setMatrixAt(i*2+k,dummy.matrix);
-    }
-  });
-
-  // Procedural lit-window skyscraper texture for flanking city skyline
-  const winTex=new THREE.CanvasTexture(canvas(128,256,g=>{
-    g.fillStyle='#090d1b';g.fillRect(0,0,128,256);
-    for(let y=8;y<250;y+=12){
-      const litRow=Math.random()>.22;
-      for(let x=6;x<122;x+=12){
-        if(!litRow || Math.random()>.48) continue;
-        const pick=Math.random();
-        g.fillStyle=pick<.42?'rgba(0,220,255,0.72)':pick<.72?'rgba(255,70,210,0.68)':'rgba(255,215,150,0.62)';
-        g.fillRect(x,y,7,6);
-      }
-    }
-  }));
-  winTex.colorSpace=THREE.SRGBColorSpace;
-  winTex.wrapS=winTex.wrapT=THREE.RepeatWrapping;
-  const towerMat=new THREE.MeshBasicMaterial({map:winTex,color:0xdde8ff});
-  const towerCount=120;
-  const towers=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),towerMat,towerCount);
-  for(let i=0;i<towerCount;i++){
-    const side=i%2===0?-1:1;
-    const z=i*(WORLD_LEN/60)-40+rnd(-18,18);
-    const w=rnd(9,20),h=rnd(22,82),dep=rnd(9,20);
-    const distOut=HALF+22+rnd(6,44);
-    dummy.position.set(curve(z)+side*distOut,h/2-6,-z);
-    dummy.rotation.set(0,0,0);
-    dummy.scale.set(w,h,dep);
-    dummy.updateMatrix();
-    towers.setMatrixAt(i,dummy.matrix);
-  }
-
-  const staticNeon=[neonGroup,posts,bars,subBars,cyanStrips,magStrips,catEyes,lampPoles,lampHeads,towers];
-  neonGroup.add(posts,bars,subBars,cyanStrips,magStrips,catEyes,lampPoles,lampHeads,towers);
-  for(const m of staticNeon) {m.matrixAutoUpdate=false;m.updateMatrix();}
-}
-
 // Initialize Drag Subsystems
 const progress=createProgress({getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)});
 const powertrain = createPowertrain(progress.getPowertrainModifiers());
@@ -482,7 +361,7 @@ let nearMissPopTimer=0,shake=0,fovBoost=0;
 function applyCarVisuals() {
   const ug=UNDERGLOW_KITS[progress.equippedUnderglow]||UNDERGLOW_KITS.cyan;
   const fl=FLAME_KITS[progress.equippedFlame]||FLAME_KITS.cyan;
-  feedback.setVisuals({underglowColor:ug.color,flameColor:fl.color,nightBoost:currentTrack==='midnight'});
+  feedback.setVisuals({underglowColor:ug.color,flameColor:fl.color,nightBoost:currentTrack==='riverfront'});
 }
 function renderShop() {
   const upEl=$('shop-upgrades');
@@ -559,7 +438,7 @@ let currentTrack = 'ahmedabad';
 let raceState = 'WAITING'; // 'WAITING' | 'COUNTDOWN' | 'RACING' | 'FINISHED' | 'BLOWN' | 'TOTALED'
 
 gameMode=readSetting(storage,'coastMode','drag',['classic','drag']);
-currentTrack=readSetting(storage,'coastTrack','ahmedabad',['ahmedabad','desert','midnight']);
+currentTrack=readSetting(storage,'coastTrack','ahmedabad',['ahmedabad','riverfront','desert']);
 
 const bestKey = () => `coastBest_${gameMode}_${currentTrack}`;
 const getBest = () => {
@@ -604,17 +483,17 @@ function switchTrack(trackId) {
   currentTrack = trackId;
   try { localStorage.setItem('coastTrack', trackId); } catch(e){}
   document.querySelectorAll('#tracks button').forEach(b => b.classList.toggle('active', b.dataset.track === trackId));
-  applyTrack(trackId, { sun, look, roadMat, seaMesh: sea, cliffMesh, gulls, neonGroup, trafficManager });
+  applyTrack(trackId, { sun, look, roadMat, seaMesh: sea, cliffMesh, gulls, trafficManager });
   if(quality==='low') look.o.bloom=0;
-  const isNight=trackId==='midnight';
-  nightSky.visible=isNight;
-  scene.environmentIntensity=isNight?0.28:1;
-  look.o.flare=isNight?0:(trackId==='desert'?0.5:0.7);
-  sun.visible=!isNight;
+  const isDusk=trackId==='riverfront';
+  scene.environmentIntensity=isDusk?0.45:1;
+  look.o.flare=isDusk?0:(trackId==='desert'?0.5:0.7);
+  sun.visible=!isDusk;
   applyCarVisuals();
   coast.visible=trackId==='sunset';
   scenery.select(trackId);
   ahmedabad.select(trackId);
+  riverfront.select(trackId);
   look.u.uHeat.value=trackId==='desert'?1:0;
   look.prev=null;
   mirrorRefresh=6;ren.shadowMap.needsUpdate=true;
@@ -832,13 +711,15 @@ $('go').onclick=()=>{
     $('btn-stage').setAttribute('aria-label','Hold throttle to stage');
     $('btn-stage').style.display = 'block';
   } else {
-    grid.visible(false);
+    grid.visible(true);
+    race.reset(difficulty, startLane);
+    race.start('GOOD', false);
     racing = true;
     raceState = 'RACING';
     off = 0; lean = 0;
     car.position.set(curve(0), 0, 0);
     cam.fov = 65; lastFov = 65; cam.updateProjectionMatrix();
-    const showCruiseTraffic = currentTrack === 'ahmedabad';
+    const showCruiseTraffic = currentTrack === 'ahmedabad' || currentTrack === 'riverfront';
     trafficManager.reset();
     trafficManager.setVisible(showCruiseTraffic);
     if (showCruiseTraffic) trafficManager.update(0, curve);
@@ -1085,7 +966,7 @@ function loop(now){
       }
       const oldCruiseD = d;
       d += v * dt;
-      if (currentTrack === 'ahmedabad') {
+      if (currentTrack === 'ahmedabad' || currentTrack === 'riverfront') {
         trafficManager.update(dt, curve);
         const bump = trafficManager.hitAt(oldCruiseD, d, off, off);
         if (bump) {
@@ -1098,23 +979,33 @@ function loop(now){
           if (dragAudio) dragAudio.playTireSkid();
         }
       }
+      telemetry.previousDistance = oldCruiseD;
+      telemetry.distance = d;
+      telemetry.x = off;
+      telemetry.speed = v;
+      telemetry.nos = 100;
+      telemetry.shift = null;
+      race.advance(dt, telemetry, trafficHit, trafficAhead, (dist, lx, lv) => trafficManager.laneClear(dist, lx, lv));
+      grid.update(race, curve, { phase: 'GREEN', lit: [false, false, false, true] }, dt);
 
       if (racing && d >= LEN) {
         racing=false;started=false;raceState='WAITING';
+        const pos = race.standings().find(r => r.isPlayer)?.position || 1;
         d=off=v=cruiseSteer=cruiseLatVel=0;
         $('race-menu').style.display='none';
+        grid.visible(false);
         const best = getBest();
         const isRecord = !best || t < best;
         if (isRecord) {
           try { localStorage.setItem(bestKey(), t); } catch(e){}
         }
-        $('menu-title').textContent = 'FINISHED';
+        $('menu-title').textContent = pos === 1 ? 'VICTORY · P1' : `FINISHED · P${pos}/4`;
         $('menu-title').style.color = '';
-        $('instructions').innerHTML = 'Finished in ' + t.toFixed(2) + ' s<br>' + (isRecord ? '<span style="color:#0e7c5a;font-weight:800;">New best time!</span>' : 'Best: ' + best.toFixed(2) + ' s');
+        $('instructions').innerHTML = 'Place: <b>P' + pos + '/4</b> &bull; Finished in ' + t.toFixed(2) + ' s<br>' + (isRecord ? '<span style="color:#0e7c5a;font-weight:800;">New best time!</span>' : 'Best: ' + best.toFixed(2) + ' s');
         $('go').textContent = 'Race Again';
         $('msg').style.display = '';
         document.body.classList.remove('playing');
-        if(dragAudio) dragAudio.playFinish(true);
+        if(dragAudio) dragAudio.playFinish(pos === 1);
       }
     } else {
       v = Math.max(0, v - 18 * dt);
@@ -1126,7 +1017,8 @@ function loop(now){
     const steer = cruiseSteer;
     lean += (Math.max(-0.055, Math.min(0.055, -cruiseLatVel * 0.0045)) - lean) * (1 - Math.exp(-dt * 10));
 
-    $('time').textContent = t.toFixed(1) + ' s';
+    const cruisePos = race.standings().find(r => r.isPlayer)?.position || 1;
+    $('time').textContent = t.toFixed(1) + ' s · P' + cruisePos + '/4';
     $('speed').textContent = Math.round(v * 3.6) + ' km/h';
     $('left').textContent = Math.max(0, Math.ceil(LEN - d)) + ' m to go';
 
@@ -1218,7 +1110,7 @@ function loop(now){
 
   look.o.blur = 0;
   if(lastSharp!==active) { look.sharp(active.obj); lastSharp=active; }
-  if(nightSky.visible) nightSky.position.copy(cam.position);
+  if(riverfront.skyDome.visible) riverfront.skyDome.position.copy(cam.position);
   sun.follow(car.position);
   mirrorClock+=dt;
   if(mirrorRefresh>0) {mirror.update();mirrorRefresh--;}

@@ -1,32 +1,60 @@
 /**
  * Multi-Track Environment Engine
- * Defines Sunset Coast, Red Rock Desert, and Midnight Neon
+ * Defines Ahmedabad, Sabarmati Riverfront, Red Rock Desert (and Sunset Coast for fallback/legacy compatibility)
  */
 
 export const TRACKS = {
-  sunset: {
-    id: 'sunset',
-    name: 'Sunset Coast',
-    subtitle: 'Golden hour seaside highway with ocean surf',
+  ahmedabad: {
+    id: 'ahmedabad',
+    name: 'Ahmedabad',
+    subtitle: 'SG Highway city drive with Gujarati signboards and chai tapris',
     lighting: {
-      sunColor: 0xfff0d0,
-      sunIntensity: 2.8,
-      fogColor: '#fff',
-      fogDensity: 0.0018,
-      exposure: 1.1,
-      contrast: 1.25,
-      bloom: 0.12
+      sunColor: 0xffe8c2,
+      sunIntensity: 2.9,
+      fogColor: '#f0d8ba',
+      fogDensity: 0.0019,
+      exposure: 1.08,
+      contrast: 1.24,
+      bloom: 0.14
     },
     road: {
-      tint: '#ffffff',
-      wet: 0.24,
-      roughness: 0.8
+      tint: '#5a5856',
+      wet: 0.08,
+      roughness: 0.85
     },
     terrain: {
-      cliffTint: '#c9b7a4',
-      seaVisible: true,
-      gullsVisible: true,
-      neonVisible: false
+      cliffTint: '#bda689',
+      seaVisible: false,
+      gullsVisible: false,
+      ahmedabadVisible: true,
+      riverfrontVisible: false
+    }
+  },
+
+  riverfront: {
+    id: 'riverfront',
+    name: 'Riverfront',
+    subtitle: 'Sabarmati Riverfront twilight drive with Atal Bridge and Flower Park',
+    lighting: {
+      sunColor: 0xffb380,
+      sunIntensity: 1.15,
+      fogColor: '#2a2a42',
+      fogDensity: 0.0021,
+      exposure: 1.04,
+      contrast: 1.28,
+      bloom: 0.28
+    },
+    road: {
+      tint: '#3c404b',
+      wet: 0.34,
+      roughness: 0.62
+    },
+    terrain: {
+      cliffTint: '#363b4c',
+      seaVisible: false,
+      gullsVisible: false,
+      ahmedabadVisible: false,
+      riverfrontVisible: true
     }
   },
 
@@ -52,74 +80,48 @@ export const TRACKS = {
       cliffTint: '#b84e31',
       seaVisible: false,
       gullsVisible: false,
-      neonVisible: false
+      ahmedabadVisible: false,
+      riverfrontVisible: false
     }
   },
 
-  midnight: {
-    id: 'midnight',
-    name: 'Midnight Neon',
-    subtitle: 'Wet asphalt sprint under glowing cyan and magenta highway gantries',
+  sunset: {
+    id: 'sunset',
+    name: 'Sunset Coast',
+    subtitle: 'Golden hour seaside highway with ocean surf',
     lighting: {
-      sunColor: 0x6ea8ff,
-      sunIntensity: 0.75,
-      fogColor: '#090d1a',
-      fogDensity: 0.0028,
-      exposure: 1.0,
-      contrast: 1.32,
-      bloom: 0.42
+      sunColor: 0xfff0d0,
+      sunIntensity: 2.8,
+      fogColor: '#fff',
+      fogDensity: 0.0018,
+      exposure: 1.1,
+      contrast: 1.25,
+      bloom: 0.12
     },
     road: {
-      tint: '#2a3040',
-      wet: 0.55,
-      roughness: 0.45
+      tint: '#ffffff',
+      wet: 0.24,
+      roughness: 0.8
     },
     terrain: {
-      cliffTint: '#1a2033',
-      seaVisible: false,
-      gullsVisible: false,
-      neonVisible: true,
-      ahmedabadVisible: false
-    }
-  },
-
-  ahmedabad: {
-    id: 'ahmedabad',
-    name: 'Ahmedabad',
-    subtitle: 'SG Highway & Sabarmati riverfront cruise with Gujarati signboards',
-    lighting: {
-      sunColor: 0xffe8c2,
-      sunIntensity: 2.9,
-      fogColor: '#f0d8ba',
-      fogDensity: 0.0019,
-      exposure: 1.08,
-      contrast: 1.24,
-      bloom: 0.14
-    },
-    road: {
-      tint: '#5a5856',
-      wet: 0.08,
-      roughness: 0.85
-    },
-    terrain: {
-      cliffTint: '#bda689',
-      seaVisible: false,
-      gullsVisible: false,
-      neonVisible: false,
-      ahmedabadVisible: true
+      cliffTint: '#c9b7a4',
+      seaVisible: true,
+      gullsVisible: true,
+      ahmedabadVisible: false,
+      riverfrontVisible: false
     }
   }
 };
 
 export function getTrackConfig(trackId) {
-  return TRACKS[trackId] || TRACKS.sunset;
+  return TRACKS[trackId] || TRACKS.ahmedabad;
 }
 
 export function applyTrack(trackId, ctx) {
   const cfg = getTrackConfig(trackId);
   if (!ctx) return cfg;
 
-  const { sun, look, roadMat, seaMesh, cliffMesh, gulls, neonGroup, trafficManager } = ctx;
+  const { sun, look, roadMat, seaMesh, cliffMesh, gulls, trafficManager } = ctx;
 
   if (sun) {
     sun.color.setHex(cfg.lighting.sunColor);
@@ -158,12 +160,8 @@ export function applyTrack(trackId, ctx) {
     }
   }
 
-  if (neonGroup) {
-    neonGroup.visible = Boolean(cfg.terrain.neonVisible);
-  }
-
   if (trafficManager && typeof trafficManager.setNightMode === 'function') {
-    trafficManager.setNightMode(Boolean(cfg.terrain.neonVisible));
+    trafficManager.setNightMode(Boolean(cfg.terrain.riverfrontVisible));
   }
 
   return cfg;
