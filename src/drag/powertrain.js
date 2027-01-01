@@ -1,5 +1,5 @@
 /**
- * NFSU2 Manual Transmission and Powertrain Simulation
+ * Drag Race Manual Transmission and Powertrain Simulation
  */
 
 export const GEAR_LIMITS_MS = [

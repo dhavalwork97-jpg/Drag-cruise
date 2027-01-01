@@ -125,21 +125,97 @@ for(let i=0;i<cp.count;i++){const x=cp.getX(i),d=-cp.getZ(i)+(WORLD_LEN+340)/2,k
 cg.computeVertexNormals();rock(cg,{size:5,depth:1.8,keep:x=>1});
 const cliffMesh=add(cg,surface('seaside_rock',{metres:4,tint:'#c9b7a4'}));
 
-// far ridges
-for(const[x,h,col]of[[-130,45,0x3a3b30],[-320,110,0x4a4c4c]]){
+// far ridges (deeper sunset slate-violet for stronger golden-hour contrast)
+for(const[x,h,col]of[[-130,52,0x2d3247],[-320,128,0x463d52]]){
   const g=new THREE.PlaneGeometry(3400,1,200,1),p=g.attributes.position;
   for(let i=0;i<p.count;i++){const u=p.getX(i);p.setY(i,p.getY(i)>0?h*(.55+.25*Math.sin(u/97+x)+.15*Math.sin(u/31)+.05*Math.sin(u/9)):-2)}
   const m=add(g,new THREE.MeshBasicMaterial({color:col,side:THREE.DoubleSide}),x,0,-800);m.rotation.y=Math.PI/2;m.castShadow=false;
 }
 
-// sea
+// sea (rich sapphire-turquoise coastal surface)
 const nt=new THREE.TextureLoader().load(drawn('#808080',['#b0b0b0','#505050','#999999'],128).nor);
 nt.wrapS=nt.wrapT=THREE.RepeatWrapping;nt.repeat.set(220,400);
-const sea=add(new THREE.PlaneGeometry(2200,4000),std(0x0b2a33,{roughness:.16,normalMap:nt,normalScale:new THREE.Vector2(.7,.7)}),1115,-.3,-800);
+const sea=add(new THREE.PlaneGeometry(2200,4000),std(0x0c4a6e,{roughness:.12,metalness:.18,normalMap:nt,normalScale:new THREE.Vector2(.85,.85)}),1115,-.3,-800);
 sea.rotation.x=-Math.PI/2;sea.castShadow=false;
-const ft=new THREE.CanvasTexture(canvas(256,256,g=>{for(let n=1600;n--;){g.fillStyle=`rgba(225,225,215,${rnd(.2,.8)})`;g.beginPath();g.arc(rnd(60,200),rnd(0,256),rnd(1,6),0,7);g.fill()}}));
+const ft=new THREE.CanvasTexture(canvas(256,256,g=>{for(let n=1600;n--;){g.fillStyle=`rgba(235,245,250,${rnd(.25,.85)})`;g.beginPath();g.arc(rnd(60,200),rnd(0,256),rnd(1,6),0,7);g.fill()}}));
 const foamGeo=()=>{const o=ribbon(HALF+7.5,HALF+10,-.02,std(0xffffff,{map:ft,transparent:true,depthWrite:false}));const uv=[],p=o.geometry.attributes.position;for(let i=0;i<p.count;i++)uv.push(i%2,-p.getZ(i)/6);o.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));return o};
 const foam=foamGeo();
+
+// Ocean-side coastal backdrop: distant island ridges, sea stacks, lighthouses, and sailboats
+{
+  const dummy=new THREE.Object3D();
+  // Distant mountain islands on the ocean horizon
+  const islandGeo=new THREE.ConeGeometry(1,1,7,2);
+  const ip=islandGeo.attributes.position;
+  for(let i=0;i<ip.count;i++){
+    const x=ip.getX(i),y=ip.getY(i),z=ip.getZ(i);
+    const k=1+.22*Math.sin(x*5+z*7)+.12*Math.cos(y*6+x*3);
+    ip.setXYZ(i,x*k,y,z*k);
+  }
+  islandGeo.computeVertexNormals();
+  const islandMat=new THREE.MeshBasicMaterial({color:0x1b3a54});
+  const islandCount=28;
+  const islands=new THREE.InstancedMesh(islandGeo,islandMat,islandCount);
+  for(let i=0;i<islandCount;i++){
+    const z=i*(WORLD_LEN/20)-120+rnd(-45,45);
+    const w=rnd(42,115),h=rnd(22,78),dep=rnd(55,140);
+    dummy.position.set(curve(z)+HALF+rnd(160,360),h*.32-2,-z);
+    dummy.rotation.set(0,rnd(0,6.28),0);
+    dummy.scale.set(w,h,dep);
+    dummy.updateMatrix();islands.setMatrixAt(i,dummy.matrix);
+  }
+  islands.matrixAutoUpdate=false;islands.updateMatrix();islands.frustumCulled=false;scene.add(islands);
+
+  // Near-shore jagged sea stacks
+  const stackGeo=new THREE.CylinderGeometry(.38,1,1,7,2);
+  const sp2=stackGeo.attributes.position;
+  for(let i=0;i<sp2.count;i++){
+    const x=sp2.getX(i),y=sp2.getY(i),z=sp2.getZ(i);
+    const k=1+.18*Math.sin(x*7+z*5)+.1*Math.sin(y*9);
+    sp2.setXYZ(i,x*k,y,z*k);
+  }
+  stackGeo.computeVertexNormals();
+  const stackMat=std(0x4b4a4c,{roughness:.92,flatShading:true});
+  const stackCount=24;
+  const stacks=new THREE.InstancedMesh(stackGeo,stackMat,stackCount);
+  for(let i=0;i<stackCount;i++){
+    const z=i*(WORLD_LEN/20)+30+rnd(-25,25);
+    const s=rnd(4,11),h=rnd(8,26);
+    dummy.position.set(curve(z)+HALF+rnd(30,90),h/2-1.5,-z);
+    dummy.rotation.set(0,rnd(0,6.28),0);
+    dummy.scale.set(s,h,s*rnd(.7,1.3));
+    dummy.updateMatrix();stacks.setMatrixAt(i,dummy.matrix);
+  }
+  stacks.matrixAutoUpdate=false;stacks.updateMatrix();stacks.frustumCulled=false;scene.add(stacks);
+
+  // Headland coastal lighthouses with warm glowing beacons
+  const lhZ=[220,760,1340,1920];
+  const lhTower=new THREE.InstancedMesh(new THREE.CylinderGeometry(.9,1.7,14,12),std(0xf4f1ea,{roughness:.6}),lhZ.length);
+  const lhBand=new THREE.InstancedMesh(new THREE.CylinderGeometry(1.18,1.38,4.2,12),std(0xc8372d,{roughness:.55}),lhZ.length);
+  const lhBeacon=new THREE.InstancedMesh(new THREE.SphereGeometry(1.05,10,8),std(0xfff3c4,{emissive:0xffdd75,emissiveIntensity:2.2}),lhZ.length);
+  lhZ.forEach((z,i)=>{
+    const cx=curve(z)+HALF+38;
+    dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
+    dummy.position.set(cx,7,-z);dummy.updateMatrix();lhTower.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(cx,9.2,-z);dummy.updateMatrix();lhBand.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(cx,14.6,-z);dummy.updateMatrix();lhBeacon.setMatrixAt(i,dummy.matrix);
+  });
+  for(const m of [lhTower,lhBand,lhBeacon]){m.matrixAutoUpdate=false;m.updateMatrix();m.frustumCulled=false;scene.add(m);}
+
+  // Distant sailboats for coastal scale
+  const boatCount=14;
+  const hullGeo=new THREE.BoxGeometry(1.8,.65,5.2);
+  const sailGeo=new THREE.ConeGeometry(1.4,5.4,3);
+  const hulls=new THREE.InstancedMesh(hullGeo,std(0xf2efe9,{roughness:.5}),boatCount);
+  const sails=new THREE.InstancedMesh(sailGeo,std(0xffffff,{roughness:.7,emissive:0xffdfc2,emissiveIntensity:.18}),boatCount);
+  for(let i=0;i<boatCount;i++){
+    const z=rnd(60,WORLD_LEN+80),bx=curve(z)+HALF+rnd(48,145),ry=rnd(-.4,.4);
+    dummy.rotation.set(0,ry,0);dummy.scale.set(1,1,1);
+    dummy.position.set(bx,.15,-z);dummy.updateMatrix();hulls.setMatrixAt(i,dummy.matrix);
+    dummy.position.set(bx,3.1,-z);dummy.scale.set(.3,1,1);dummy.updateMatrix();sails.setMatrixAt(i,dummy.matrix);
+  }
+  for(const m of [hulls,sails]){m.matrixAutoUpdate=false;m.updateMatrix();m.frustumCulled=false;scene.add(m);}
+}
 
 function scatter(g,m,count,place,shadow=true){
   const im=new THREE.InstancedMesh(g,m,count),o=new THREE.Object3D(),c=new THREE.Color();

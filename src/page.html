@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Drag Cruise</title>
-<meta name="description" content="Realistic 3D coastal racing game featuring classic cruise and authentic Need for Speed Underground 2-style drag race mode with manual transmission, launch staging, and traffic dodging.">
+<meta name="description" content="Realistic 3D coastal racing game featuring classic cruise and drag race mode with manual transmission, launch staging, and traffic dodging.">
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#101622;font:600 16px system-ui,sans-serif;color:#10304a;user-select:none;-webkit-user-select:none}
 canvas{display:block;touch-action:none}
@@ -12,7 +12,7 @@ canvas{display:block;touch-action:none}
 /* Minimal top bar for classic mode */
 #hud{color:#fff;letter-spacing:.04em;text-shadow:0 1px 4px #000a;position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 0;display:flex;justify-content:space-between;font-size:18px;font-variant-numeric:tabular-nums;z-index:5}
 
-/* NFSU2 2D Canvas Drag HUD */
+/* 2D Canvas Drag Race HUD */
 #drag-hud{position:fixed;right:20px;bottom:20px;z-index:20;pointer-events:none;filter:drop-shadow(0 6px 16px rgba(0,0,0,0.6));transition:transform .2s ease}
 @media (max-width: 680px){
   #drag-hud{right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);bottom:auto;left:auto;transform:scale(0.58);transform-origin:top right;filter:drop-shadow(0 4px 12px rgba(0,0,0,0.75))}
@@ -191,7 +191,7 @@ window.addEventListener('unhandledrejection',reportLoadError);
     <div class="menu-label">Game Mode</div>
     <div id="modes" class="btn-group">
       <button data-mode="classic">Cruise</button>
-      <button data-mode="drag" class="active">NFSU2 Drag</button>
+      <button data-mode="drag" class="active">Drag Race</button>
     </div>
   </div>
 

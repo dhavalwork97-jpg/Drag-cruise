@@ -1,11 +1,11 @@
 # Drag Cruise & Coast Run
 
-A realistic 3D racing game built with Three.js featuring both **Classic Coast Cruise** and an authentic **Need for Speed: Underground 2-Style Drag Race Mode**.
+A realistic 3D racing game built with Three.js featuring both **Classic Coast Cruise** and an authentic **Drag Race Mode**.
 
 ## Features
 
 ### 🏁 Game Modes
-1. **NFSU2 Drag Race Mode:**
+1. **Drag Race Mode:**
    - **Manual Gear Shifting:** Shift UP with `Shift`, Shift DOWN with `Ctrl`.
    - **Launch Staging:** Hold `↑` during 3-2-1 countdown to hold RPM in the green zone (5.5k–6.5k RPM) for a **PERFECT LAUNCH**.
    - **Manual Throttle:** Hold W or Up to accelerate.

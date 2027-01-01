@@ -1,5 +1,5 @@
 /**
- * Countdown and Launch Staging Manager for NFSU2 Drag Mode
+ * Countdown and Launch Staging Manager for Drag Race Mode
  */
 
 export function createCountdownManager() {

@@ -1,5 +1,5 @@
 /**
- * Authentic Need for Speed: Underground 2 Canvas Drag HUD
+ * Drag Race Canvas HUD
  */
 
 export function calculateRpmAngle(rpm) {
@@ -111,7 +111,7 @@ export function createDragHud(canvas) {
       ctx.strokeStyle = '#f5c518';
       ctx.stroke();
 
-      // NFSU2 Sweet Spot (7,100 - 7,700 RPM) -> Glowing Bright Neon Green!
+      // Drag Race Sweet Spot (7,100 - 7,700 RPM) -> Glowing Bright Neon Green!
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, radius - 5, sweetStart, sweetEnd);

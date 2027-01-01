@@ -1,5 +1,5 @@
 /**
- * 3-Lane Snap Steering System for NFSU2 Drag Mode
+ * 3-Lane Snap Steering System for Drag Race Mode
  */
 
 export const LANE_OFFSETS = [-3.5, 0, 3.5];
