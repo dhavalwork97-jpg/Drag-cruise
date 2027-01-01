@@ -555,11 +555,11 @@ window.addEventListener('resize', () => { if (dragHud) dragHud.resize(); });
 
 // Environment and Mode settings
 let gameMode = 'drag'; // 'classic' | 'drag'
-let currentTrack = 'sunset';
+let currentTrack = 'ahmedabad';
 let raceState = 'WAITING'; // 'WAITING' | 'COUNTDOWN' | 'RACING' | 'FINISHED' | 'BLOWN' | 'TOTALED'
 
 gameMode=readSetting(storage,'coastMode','drag',['classic','drag']);
-currentTrack=readSetting(storage,'coastTrack','sunset',Object.keys(TRACKS));
+currentTrack=readSetting(storage,'coastTrack','ahmedabad',['ahmedabad','desert','midnight']);
 
 const bestKey = () => `coastBest_${gameMode}_${currentTrack}`;
 const getBest = () => {
@@ -799,8 +799,9 @@ function shiftUp() {
 $('go').onclick=()=>{
   sound();
   d=0;off=0;v=0;t=0;
-  previousSpeed=0;impact=shiftPulse=0;cruiseSteer=cruiseLatVel=0;
+  previousSpeed=0;impact=shiftPulse=0;cruiseSteer=cruiseLatVel=0;fovBoost=shake=nearMissPopTimer=0;
   greenLeft=0;
+  const pop=$('near-miss-pop');if(pop)pop.classList.remove('show');
   started=true;
   paused=false;document.body.classList.add('playing');document.body.classList.remove('paused');
   syncAudio();frameClock.reset(performance.now());lastLight='';
@@ -816,11 +817,16 @@ $('go').onclick=()=>{
     powertrain.reset();
     race.reset(difficulty,startLane);grid.visible(true);
     lanes.reset(startLane);
+    off = lanes.xOffset; lean = 0;
+    car.position.set(curve(0) + off, 0, 0);
+    cam.fov = 65; lastFov = 65; cam.updateProjectionMatrix();
     countdown.reset();
     trafficManager.reset();
     trafficManager.setVisible(true);
     trafficManager.update(0,curve);
     countdown.onBeep = freq => { if (dragAudio) dragAudio.playBeep(freq); };
+    showLights(startingLights(countdown.timeLeft, false));
+    $('countdown-banner').textContent = countdown.getCountDisplay();
     $('countdown-banner').style.display = 'block';
     $('btn-stage').textContent='REV';
     $('btn-stage').setAttribute('aria-label','Hold throttle to stage');
@@ -829,7 +835,13 @@ $('go').onclick=()=>{
     grid.visible(false);
     racing = true;
     raceState = 'RACING';
-    trafficManager.setVisible(false);
+    off = 0; lean = 0;
+    car.position.set(curve(0), 0, 0);
+    cam.fov = 65; lastFov = 65; cam.updateProjectionMatrix();
+    const showCruiseTraffic = currentTrack === 'ahmedabad';
+    trafficManager.reset();
+    trafficManager.setVisible(showCruiseTraffic);
+    if (showCruiseTraffic) trafficManager.update(0, curve);
     $('countdown-banner').style.display = 'none';
   }
 };
@@ -1071,7 +1083,21 @@ function loop(now){
           if (dragAudio) dragAudio.playTireSkid();
         }
       }
+      const oldCruiseD = d;
       d += v * dt;
+      if (currentTrack === 'ahmedabad') {
+        trafficManager.update(dt, curve);
+        const bump = trafficManager.hitAt(oldCruiseD, d, off, off);
+        if (bump) {
+          v = Math.max(4, v * 0.55);
+          const push = off >= 0 ? -1 : 1;
+          cruiseLatVel = push * 4.5;
+          impact = Math.max(impact, 0.35);
+          shake = Math.max(shake, 0.38);
+          feedback.emit('spark', curve(d) + off, 0.5, -d, push * 2, 1.8, v * 0.3, 20);
+          if (dragAudio) dragAudio.playTireSkid();
+        }
+      }
 
       if (racing && d >= LEN) {
         racing=false;started=false;raceState='WAITING';
