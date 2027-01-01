@@ -1,5 +1,5 @@
 /**
- * NFSU2 Manual Transmission and Powertrain Simulation
+ * Drag Race Manual Transmission and Powertrain Simulation
  */
 
 export const GEAR_LIMITS_MS = [
@@ -126,25 +126,36 @@ export function createPowertrain({acceleration=1,topSpeed=1,nosEfficiency=1,clut
       // Race in progress:
       if (this.clutchTimer > 0) {
         this.clutchTimer -= dt;
-        // Engine temporarily decoupled during shift
-        this.rpm = Math.max(1000, this.rpm - 8000 * dt);
+        if (braking) {
+          this.speed = Math.max(0, this.speed - 35 * dt);
+        }
+        // Realistic rev-matched RPM dip during upshift instead of dropping to idle
+        const nextMax = GEAR_LIMITS_MS[this.gear] * (this.gear === 6 ? topSpeed : 1);
+        const targetRpm = Math.max(1800, Math.min(7800, (this.speed / Math.max(1, nextMax)) * 8000));
+        this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 16);
         return;
       }
 
       const maxSpeed = GEAR_LIMITS_MS[this.gear]*(this.gear===6?topSpeed:1);
-      let accel = GEAR_ACCELS[this.gear] * this.torqueModifier * acceleration;
+      // Bell-like torque curve peaking through 4,200–7,400 RPM for punchy, mechanical gear pull
+      const rpmNorm = Math.max(0, Math.min(1, (this.rpm - 1000) / 7000));
+      const torqueCurve = 0.94 + 0.12 * Math.sin(rpmNorm * Math.PI * 0.92);
+      let accel = GEAR_ACCELS[this.gear] * torqueCurve * this.torqueModifier * acceleration;
 
       if (isWOT && !braking && nosActive && this.nosRemaining > 0) {
         accel += 32.0; // intense NOS surge
         this.nosRemaining = Math.max(0, this.nosRemaining - (28 / Math.max(0.5, nosEfficiency)) * dt);
       }
 
+      // Quadratic aerodynamic drag + rolling resistance for weighty top-end feel
+      const aeroDrag = 0.00012 * this.speed * this.speed;
+
       if (braking) {
-        this.speed = Math.max(0, this.speed - 35 * dt);
+        this.speed = Math.max(0, this.speed - (35 + aeroDrag * 1.6) * dt);
       } else if (isWOT) {
-        this.speed = Math.min(maxSpeed, this.speed + accel * dt);
+        this.speed = Math.min(maxSpeed, Math.max(0, this.speed + (accel - aeroDrag) * dt));
       } else {
-        this.speed = Math.max(0, this.speed - 10 * dt);
+        this.speed = Math.max(0, this.speed - (6.5 + aeroDrag * 2.2) * dt);
       }
 
       // Calculate engine RPM directly linked to wheel speed
