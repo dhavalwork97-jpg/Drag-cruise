@@ -29,23 +29,56 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
     return t;
   };
 
-  // Warm urban ground plane + Sabarmati Riverfront water strip on the right side
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(760, length + 600),
-    new THREE.MeshStandardMaterial({ color: 0xbda689, roughness: 0.92 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(0, -0.09, -length / 2);
-  ground.receiveShadow = true;
-  group.add(freeze(ground));
+  const curvedRibbon = (a, b, y, mat, from = -80, to = length + 400, step = 6) => {
+    const v = [], idx = [], uv = [];
+    let n = 0;
+    for (let d = from; d <= to; d += step, n++) {
+      const cx = curve(d);
+      v.push(cx + a, y, -d, cx + b, y, -d);
+      uv.push(0, d / 40, 1, d / 40);
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const k = i * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return freeze(new THREE.Mesh(g, mat));
+  };
 
-  const river = new THREE.Mesh(
-    new THREE.PlaneGeometry(58, length + 500),
-    new THREE.MeshStandardMaterial({ color: 0x2a6f7f, roughness: 0.18, metalness: 0.15 })
-  );
-  river.rotation.x = -Math.PI / 2;
-  river.position.set(halfWidth + 40, -0.05, -length / 2);
-  group.add(freeze(river));
+  // Curved urban ground planes flanking left and right of the highway/river
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0xbda689, roughness: 0.92 });
+  const leftGround = curvedRibbon(-260, -halfWidth - 0.5, -0.09, groundMat);
+  leftGround.receiveShadow = true;
+  group.add(leftGround);
+  const shoulderRight = curvedRibbon(halfWidth + 0.5, halfWidth + 12, -0.06, groundMat);
+  group.add(shoulderRight);
+  const rightGround = curvedRibbon(halfWidth + 72, halfWidth + 320, -0.09, groundMat);
+  group.add(rightGround);
+
+  // Clearly visible Sabarmati riverfront water channel on the right side
+  const riverTex = makeTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#1e7898';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 160; i++) {
+      g.fillStyle = i % 2 === 0 ? 'rgba(170,235,255,0.22)' : 'rgba(255,245,215,0.12)';
+      g.fillRect(range(0, w), range(0, h), range(16, 52), range(2, 5));
+    }
+  });
+  if (riverTex) { riverTex.wrapS = riverTex.wrapT = THREE.RepeatWrapping; riverTex.repeat.set(3, 18); }
+  const river = curvedRibbon(halfWidth + 12, halfWidth + 72, -0.22,
+    new THREE.MeshStandardMaterial({
+      color: 0x2b9bc0,
+      map: riverTex,
+      emissive: 0x093142,
+      emissiveIntensity: 0.35,
+      roughness: 0.16,
+      metalness: 0.2
+    }));
+  group.add(river);
 
   // Damaged road patches, tar repairs, and subtle potholes along the highway
   const patchCount = 56;
@@ -320,7 +353,7 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
   treeZ.forEach((z, i) => {
     const cx = curve(z);
     for (const [k, s] of [[0, -1], [1, 1]]) {
-      const tx = cx + s * (halfWidth + 3.8);
+      const tx = cx + s * (halfWidth + 6.8);
       dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
       dummy.position.set(tx, 1.9, -z); dummy.updateMatrix();
       trunks.setMatrixAt(i * 2 + k, dummy.matrix);

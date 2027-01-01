@@ -55,31 +55,13 @@ export function createRiverfrontScenery(scene, curve, length, halfWidth = 7) {
   skyDome.frustumCulled = false;
   scene.add(skyDome);
 
-  // West bank ground + Flower Park lawn (left side)
-  const westGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(420, length + 600),
-    new THREE.MeshStandardMaterial({ color: 0x3b5c3a, roughness: 0.92 })
-  );
-  westGround.rotation.x = -Math.PI / 2;
-  westGround.position.set(-210 - halfWidth, -0.08, -length / 2);
-  westGround.receiveShadow = true;
-  group.add(freeze(westGround));
-
-  // East bank ground across the Sabarmati River (right side)
-  const eastGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(420, length + 600),
-    new THREE.MeshStandardMaterial({ color: 0x6f685f, roughness: 0.9 })
-  );
-  eastGround.rotation.x = -Math.PI / 2;
-  eastGround.position.set(halfWidth + 14 + 145 + 210, -0.08, -length / 2);
-  group.add(freeze(eastGround));
-
-  const curvedRibbon = (a, b, y, mat, from = -60, to = length + 400, step = 6) => {
-    const v = [], idx = [];
+  const curvedRibbon = (a, b, y, mat, from = -80, to = length + 400, step = 6) => {
+    const v = [], idx = [], uv = [];
     let n = 0;
     for (let d = from; d <= to; d += step, n++) {
       const cx = curve(d);
       v.push(cx + a, y, -d, cx + b, y, -d);
+      uv.push(0, d / 40, 1, d / 40);
     }
     for (let i = 0; i < n - 1; i++) {
       const k = i * 2;
@@ -87,28 +69,40 @@ export function createRiverfrontScenery(scene, curve, length, halfWidth = 7) {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
     return freeze(new THREE.Mesh(g, mat));
   };
 
+  // West bank Flower Park lawn (curved ribbon strictly left of road)
+  const westGround = curvedRibbon(-260, -halfWidth - 0.5, -0.08,
+    new THREE.MeshStandardMaterial({ color: 0x3b5c3a, roughness: 0.92 }));
+  westGround.receiveShadow = true;
+  group.add(westGround);
+
+  // East bank ground across the Sabarmati River (curved ribbon strictly right of water)
+  const eastGround = curvedRibbon(halfWidth + 162, halfWidth + 420, -0.08,
+    new THREE.MeshStandardMaterial({ color: 0x6f685f, roughness: 0.9 }));
+  group.add(eastGround);
+
   // Upper paved walkway & cycle track right beside the road (follows city turns)
-  const upperWalk = curvedRibbon(halfWidth + 0.4, halfWidth + 7.6, -0.02,
+  const upperWalk = curvedRibbon(halfWidth + 0.4, halfWidth + 6.4, -0.02,
     new THREE.MeshStandardMaterial({ color: 0x9c9286, roughness: 0.78 }));
   upperWalk.receiveShadow = true;
   group.add(upperWalk);
 
   // Lower-level riverfront promenade just above water level
-  const lowerWalk = curvedRibbon(halfWidth + 8.0, halfWidth + 16.5, -1.6,
+  const lowerWalk = curvedRibbon(halfWidth + 6.8, halfWidth + 13.5, -0.52,
     new THREE.MeshStandardMaterial({ color: 0xb0a596, roughness: 0.75 }));
   group.add(lowerWalk);
 
-  // Vertical concrete retaining wall face between upper & lower promenade
+  // Low concrete retaining wall face between upper & lower promenade
   {
     const v = [], idx = []; let n = 0;
-    for (let d = -60; d <= length + 400; d += 6, n++) {
-      const cx = curve(d) + halfWidth + 7.8;
-      v.push(cx, -0.02, -d, cx, -1.65, -d);
+    for (let d = -80; d <= length + 400; d += 6, n++) {
+      const cx = curve(d) + halfWidth + 6.6;
+      v.push(cx, -0.02, -d, cx, -0.62, -d);
     }
     for (let i = 0; i < n - 1; i++) {
       const k = i * 2;
@@ -120,9 +114,25 @@ export function createRiverfrontScenery(scene, curve, length, halfWidth = 7) {
     group.add(freeze(new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: 0x857f78, roughness: 0.85, side: THREE.DoubleSide }))));
   }
 
-  // Wide uniform Sabarmati River channel (reflective dusk water following bends)
-  const river = curvedRibbon(halfWidth + 16.5, halfWidth + 162, -2.05,
-    new THREE.MeshStandardMaterial({ color: 0x164458, roughness: 0.14, metalness: 0.28 }));
+  // Wide uniform Sabarmati River channel with subtle ripples & clear dusk-blue visibility
+  const waterTex = makeTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#186788';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 180; i++) {
+      g.fillStyle = i % 3 === 0 ? 'rgba(130,220,255,0.22)' : 'rgba(255,215,170,0.12)';
+      g.fillRect(range(0, w), range(0, h), range(18, 56), range(2, 5));
+    }
+  });
+  if (waterTex) { waterTex.wrapS = waterTex.wrapT = THREE.RepeatWrapping; waterTex.repeat.set(4, 18); }
+  const river = curvedRibbon(halfWidth + 13.5, halfWidth + 162, -0.75,
+    new THREE.MeshStandardMaterial({
+      color: 0x2a94bd,
+      map: waterTex,
+      emissive: 0x0b3950,
+      emissiveIntensity: 0.55,
+      roughness: 0.16,
+      metalness: 0.25
+    }));
   group.add(river);
 
   // Steel promenade railing along the upper edge (follows city turns)
@@ -226,13 +236,13 @@ export function createRiverfrontScenery(scene, curve, length, halfWidth = 7) {
   const flowerPalette = [0xff6b81, 0xffd166, 0xff9f1c, 0xc77dff, 0x2ec4b6];
   treeZ.forEach((z, i) => {
     const cx = curve(z);
-    const tx = cx - halfWidth - range(4.0, 9.5);
+    const tx = cx - halfWidth - range(8.2, 13.8);
     dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
     dummy.position.set(tx, 1.8, -z); dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(tx, 4.3, -z); dummy.scale.set(1.15, 0.85, 1.15); dummy.updateMatrix();
+    dummy.position.set(tx, 4.3, -z); dummy.scale.set(1.1, 0.82, 1.1); dummy.updateMatrix();
     crowns.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(cx - halfWidth - 3.6, 0.16, -z + 4); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+    dummy.position.set(cx - halfWidth - 7.6, 0.16, -z + 4); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
     flowerBeds.setMatrixAt(i, dummy.matrix);
     flowerBeds.setColorAt(i, fCol.setHex(flowerPalette[i % flowerPalette.length]));
   });
