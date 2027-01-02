@@ -6,6 +6,7 @@ import {Mirror} from './kit/steel.js';
 import {createScenery} from './kit/scenery.js';
 import {createAhmedabadScenery} from './kit/ahmedabad.js';
 import {createRiverfrontScenery} from './kit/riverfront.js';
+import {createTrails} from './kit/trails.js';
 import {createFeedback} from './kit/feedback.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 
@@ -90,8 +91,12 @@ function ribbon(a,b,y,m,from=-60,to=WORLD_LEN+400){
   const o=add(g,m);o.castShadow=false;return o;
 }
 const CX='(vWp.x-sin(-vWp.z/90.)*16.-sin(-vWp.z/42.)*8.-sin(-vWp.z/160.)*18.)';
-const roadMat=surface('asphalt_02',{metres:3,wet:.24,top:true,key:'road',hook:{
-  low:`.16*smoothstep(5.,6.9,abs(${CX}))+.08*smoothstep(.6,0.,abs(abs(abs(${CX})-3.2)-.9))`,
+const rain={uRain:{value:0},uTime:{value:0}};
+const roadMat=surface('asphalt_02',{metres:3,wet:.24,top:true,key:'road',uniforms:rain,hook:{
+  pars:`uniform float uRain,uTime;
+  vec2 rip(vec2 p){vec2 i=floor(p),f=fract(p)-.5-(vec2(hh(i),hh(i+7.))-.5)*.4;float a=fract(uTime*1.4+hh(i+3.)),r=length(f),e=r-a*.3;return f/max(r,.001)*sin(e*60.)*smoothstep(.07,0.,abs(e))*(1.-a);}`,
+  norm:`ny.xy+=(rip(vWp.xz*3.)+rip(vWp.xz*4.3+11.))*uRain*(gWet*7.+.3);`,
+  low:`.16*smoothstep(5.,6.9,abs(${CX}))+.08*smoothstep(.6,0.,abs(abs(abs(${CX})-3.2)-.9))+uRain*(vn(vWp.xz*.35+4.)-.45)*.3`,
   color:`{float a=abs(${CX});float line=step(6.45,a)*step(a,6.7)+(step(a,.09)+step(abs(a-3.5),.06))*step(fract(-vWp.z/10.),.45);
   diffuseColor.rgb*=1.-.2*smoothstep(.7,0.,abs(abs(a-3.2)-.9));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.43,.36),line*smoothstep(.15,.6,vn(vWp.xz*7.)+.3));}`}});
@@ -336,6 +341,7 @@ if(typeof fetch==='function') {
 
 const look=new Look(ren,scene,cam,{lamp:sun,fog:.0018,fogTop:35,fogColor:'#fff',flare:.7,exposure:1.1,contrast:1.25,bloom:.12,steps:12});
 ren.shadowMap.autoUpdate=false;
+const trails=createTrails(scene);
 const spray=new Spray(scene,{sun,color:'#b39b76',size:1.2});
 await ready();
 
@@ -1068,6 +1074,9 @@ function loop(now){
     for (const s of [-0.8, 0.8]) spray.emit({x: x + s, y: 0, z: -d + 1.4}, {x: 0, y: 0, z: -v}, Math.min(1, v / 16));
   }
   spray.update(dt);
+  trails.update(car.position,nosActive,dt);
+  rain.uRain.value=currentTrack==='riverfront'&&quality!=='low'?1:0;
+  rain.uTime.value=clock;
 
   nt.offset.set(clock * .35, clock * .2);
   foam.position.x = Math.sin(clock * .8) * .6;

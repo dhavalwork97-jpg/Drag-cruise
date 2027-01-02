@@ -4,6 +4,15 @@ import * as THREE from 'three';
  * Ahmedabad-inspired SG Highway / Sabarmati Riverfront scenery kit.
  * Uses instanced static geometry, Gujarati highway signboards, chai tapris, and weathered asphalt patches.
  */
+// Real Ahmedabad street names in game order, not a map of the city.
+const STREETS = [
+  { d: 95, gu: 'આશ્રમ રોડ', en: 'ASHRAM ROAD', shops: ['ખાદી ભંડાર', 'પુસ્તક ભંડાર'] },
+  { d: 420, gu: 'સી.જી. રોડ', en: 'C.G. ROAD', shops: ['જ્વેલર્સ', 'ફેશન હાઉસ'] },
+  { d: 760, gu: 'લૉ ગાર્ડન', en: 'LAW GARDEN', shops: ['ચણિયા ચોળી', 'હેન્ડીક્રાફ્ટ'] },
+  { d: 1100, gu: 'માણેક ચોક', en: 'MANEK CHOWK', shops: ['ફરસાણ માર્ટ', 'કાપડ બજાર'] },
+  { d: 1460, gu: 'એસ.જી. હાઈવે', en: 'S.G. HIGHWAY', shops: ['મોબાઇલ શોપ', 'કાર શોરૂમ'] }
+];
+
 export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
   let seed = 38001; // Ahmedabad PIN prefix nod
   const random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
@@ -218,6 +227,7 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
   const shopEntries = [];
   const shopColors = [0xe85d04, 0x0c6b3d, 0xc1121f, 0xf2b705, 0x1d3557, 0x2a9d8f, 0x9b2226];
   for (let d = -20; d < length + 180; d += 14) {
+    if (STREETS.some((s) => Math.abs(d - s.d) < 13)) continue; // leave the junction open
     const cx = curve(d);
     const ry = -Math.atan((curve(d + 2) - curve(d - 2)) / 4);
     const wL = range(9, 14), hL = range(10, 32), depL = range(9, 13);
@@ -267,14 +277,7 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
   }
 
   // Green Indian NH-style overhead Gujarati direction signboards
-  const overheadSigns = [
-    { z: 95, line1: 'અમદાવાદ · AHMEDABAD', line2: 'એસ.જી. હાઈવે ↑  ગાંધીનગર →' },
-    { z: 360, line1: 'સાબરમતી રિવરફ્રન્ટ', line2: 'અટલ બ્રિજ ↑  ૨ કિ.મી.' },
-    { z: 680, line1: 'સિંધુ ભવન રોડ →', line2: 'કાંકરિયા તળાવ  ૧.૫ કિ.મી.' },
-    { z: 1040, line1: 'માણેક ચોક · MANEK CHOWK', line2: 'ધીમે ચલાવો · DRIVE SAFE' },
-    { z: 1420, line1: 'અમદાવાદ સ્માર્ટ સિટી', line2: 'નરોડા ↑  એરપોર્ટ →' },
-    { z: 1840, line1: 'આભાર · ધન્યવાદ', line2: 'ફરી પધારશો · AHMEDABAD' }
-  ];
+  const overheadSigns = STREETS.map((s, i) => ({ z: s.d - 30, line1: `${s.gu} · ${s.en}`, line2: STREETS[i + 1] ? `${STREETS[i + 1].en} ↑` : 'ફરી પધારશો' }));
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b444d, metalness: 0.6, roughness: 0.5 });
   const poleGeo = new THREE.BoxGeometry(0.32, 7.8, 0.32);
   const boardGeo = new THREE.BoxGeometry(12.2, 2.5, 0.16);
@@ -308,6 +311,34 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
     group.add(freeze(board));
   });
 
+  // Junctions: side streets, zebra crossing, corner name plates and shop boards per street
+  const FONT = '"Noto Sans Gujarati", "Nirmala UI", "Shruti", system-ui, sans-serif';
+  const label = (bg, lines) => new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: makeTex(384, 128, (g, w, h) => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((t, i) => { g.font = `bold ${i ? 30 : 46}px ${FONT}`; g.fillText(t, w / 2, lines.length > 1 ? 44 + i * 48 : h / 2, w - 30); });
+  }) });
+  const sideMat = new THREE.MeshStandardMaterial({ color: 0x45464a, roughness: 0.9 });
+  const zebraMat = new THREE.MeshStandardMaterial({ color: 0xe9e6da, roughness: 0.7 });
+  const sideGeo = new THREE.BoxGeometry(44, 0.02, 11), stripeGeo = new THREE.BoxGeometry(0.9, 0.012, 3);
+  const plateGeo = new THREE.PlaneGeometry(3.4, 1.15), shopGeo = new THREE.PlaneGeometry(5, 1.35);
+  const put = (geo, mat, x, y, d, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, -d); m.rotation.y = ry; group.add(freeze(m)); };
+  STREETS.forEach((s, i) => {
+    if (s.d > length) return;
+    for (const side of [-1, 1]) put(sideGeo, sideMat, curve(s.d) + side * (halfWidth + 22), 0.008, s.d);
+    for (let x = -6; x <= 6; x += 2) put(stripeGeo, zebraMat, curve(s.d - 7) + x, 0.014, s.d - 7);
+    const plate = label('#0b3d91', [s.gu, s.en]);
+    for (const side of [-1, 1]) {
+      const x = curve(s.d - 8) + side * (halfWidth + 2.8);
+      put(poleGeo, poleMat, x, -0.6, s.d - 8);
+      put(plateGeo, plate, x, 3.6, s.d - 8, -side * 0.25);
+    }
+    const boards = s.shops.map((t, k) => label(k ? '#9b1d20' : '#14532d', [t]));
+    const end = Math.min(STREETS[i + 1]?.d ?? length, length);
+    for (let d = s.d + 20, n = 0; d < end - 16; d += 16, n++) put(shopGeo, boards[n % boards.length], curve(d) - halfWidth - 6.8, 3.9, d, 0.8);
+  });
+
   // Roadside Gujarati hoardings / chai & food boards
   const hoardings = [
     { bg: '#e85d04', fg: '#fff8d6', title: 'ગરમા ગરમ ચા', sub: 'CHAI & SNACKS' },
@@ -333,6 +364,7 @@ export function createAhmedabadScenery(scene, curve, length, halfWidth = 7) {
   hoardingTex.forEach((tex, idx) => {
     const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
     for (let d = 65 + idx * 120; d < length + 40; d += 480) {
+      if (STREETS.some((s) => Math.abs(d - s.d) < 9)) continue;
       const side = idx % 2 === 0 ? -1 : 1;
       const hx = curve(d) + side * (halfWidth + 5.6);
       const ry = side < 0 ? 0.28 : -0.28;
