@@ -28,10 +28,17 @@ import {UPGRADES,UNDERGLOW_KITS,FLAME_KITS,getUpgradeCost} from './drag/garage-s
 import {createGridVisuals} from './kit/race-grid.js';
 import {createFrameClock,readSetting,writeSetting} from './kit/lifecycle.js';
 import {createPaintManager} from './kit/garage.js';
+import {createRoute} from './city/route.js';
+import {createCityRoad} from './city/road.js';
+import {createCityScenery} from './city/scenery.js';
+import {createCorners} from './city/corners.js';
+import routeData from './city/route-data.json';
 
 const $=id=>document.getElementById(id),LEN=1500,WORLD_LEN=Math.max(LEN,DRAG_LEN),HALF=7,rnd=(a,b)=>a+Math.random()*(b-a);
 const storage={getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)};
-const curve=d=>Math.sin(d/60)*22-Math.sin(d/27)*11+Math.sin(d/140)*18;
+// The straight tracks' bends: [period, metres]. The road shader below is built from the same numbers.
+const BENDS=[[60,22],[27,-11],[140,18]];
+const curve=d=>BENDS.reduce((x,[period,size])=>x+Math.sin(d/period)*size,0);
 $('go').disabled=true;$('go').textContent='Building…';
 const loadStage=async label=>{
   $('load-status').textContent=label;
@@ -90,7 +97,7 @@ function ribbon(a,b,y,m,from=-60,to=WORLD_LEN+400){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals();
   const o=add(g,m);o.castShadow=false;return o;
 }
-const CX='(vWp.x-sin(-vWp.z/90.)*16.-sin(-vWp.z/42.)*8.-sin(-vWp.z/160.)*18.)';
+const CX=`(vWp.x${BENDS.map(([period,size])=>`-sin(-vWp.z/${period}.)*(${size}.)`).join('')})`;
 const rain={uRain:{value:0},uTime:{value:0}};
 const roadMat=surface('asphalt_02',{metres:3,wet:.24,top:true,key:'road',uniforms:rain,hook:{
   pars:`uniform float uRain,uTime;
@@ -100,6 +107,7 @@ const roadMat=surface('asphalt_02',{metres:3,wet:.24,top:true,key:'road',uniform
   color:`{float a=abs(${CX});float line=step(6.45,a)*step(a,6.7)+(step(a,.09)+step(abs(a-3.5),.06))*step(fract(-vWp.z/10.),.45);
   diffuseColor.rgb*=1.-.2*smoothstep(.7,0.,abs(abs(a-3.2)-.9));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.43,.36),line*smoothstep(.15,.6,vn(vWp.xz*7.)+.3));}`}});
+const straightStart=scene.children.length;
 ribbon(-HALF,HALF,0,roadMat);
 // Shared roadside barriers follow the highway on every track.
 {
@@ -121,6 +129,7 @@ ribbon(-HALF,HALF,0,roadMat);
   for(const m of [rail,post,marker]) {m.receiveShadow=true;scene.add(m);}
 }
 const coastStart=scene.children.length;
+const straightRoad=scene.children.slice(straightStart,coastStart);
 ribbon(-22,-HALF,-.04,surface('withered_grass',{metres:2,top:true}));
 ribbon(HALF,HALF+9,-.04,surface('coast_sand_01',{metres:3,top:true,wet:.1}));
 
@@ -260,6 +269,7 @@ const ahmedabad=createAhmedabadScenery(scene,curve,WORLD_LEN,HALF);
 const riverfront=createRiverfrontScenery(scene,curve,WORLD_LEN,HALF);
 
 // finish line markers
+const finishStart=scene.children.length;
 const red=std(0x6e1a12,{metalness:.4,roughness:.5});
 const checks=[],boards=[];
 for(const L of [DRAG_LEN, LEN]){
@@ -280,6 +290,17 @@ function checkerInstances(entries,shadow) {
   mesh.castShadow=shadow;mesh.receiveShadow=true;scene.add(mesh);
 }
 checkerInstances(checks,false);checkerInstances(boards,true);
+// Everything built on the z = -d road, hidden in City mode.
+const straight=new THREE.Group();
+straight.add(...straightRoad,...scene.children.slice(finishStart));
+scene.add(straight);
+// Ahmedabad City track: a fixed route on real streets. Game logic stays in (d, off); visuals go through the route.
+const route=createRoute(routeData.points);
+const cityRoad=createCityRoad(route,HALF);
+cityRoad.visible=false;scene.add(cityRoad);
+const streets=routeData.streets.map(st=>({...st,s:route.nearest(...routeData.points[st.point]).s}));
+cityRoad.add(createCityScenery(route,streets,HALF));
+const corners=createCorners(route.turns);
 
 // player car setup
 const paint=new THREE.MeshPhysicalMaterial({color:0xb51a12,metalness:.72,roughness:.24,clearcoat:1,clearcoatRoughness:.08});
@@ -352,6 +373,11 @@ const lanes = createLaneController(GRID_OFFSETS,0);
 const countdown = createCountdownManager();
 const trafficManager = createTrafficManager(THREE, scene,GRID_OFFSETS);
 trafficManager.init(DRAG_LEN);
+// Two-way traffic for the City track; it slows for turns.
+const cityTraffic=createTrafficManager(THREE,scene,GRID_OFFSETS,{road:route.toWorld,twoWay:true,
+  limit:(dist,dir)=>corners.limitAt(dist,{dir,speed:11,brake:5})});
+cityTraffic.init(route.length);
+let traffic=trafficManager;
 const race=createRaceManager();
 race.reset();
 const grid=createGridVisuals(scene);
@@ -367,7 +393,7 @@ let nearMissPopTimer=0,shake=0,fovBoost=0;
 function applyCarVisuals() {
   const ug=UNDERGLOW_KITS[progress.equippedUnderglow]||UNDERGLOW_KITS.cyan;
   const fl=FLAME_KITS[progress.equippedFlame]||FLAME_KITS.cyan;
-  feedback.setVisuals({underglowColor:ug.color,flameColor:fl.color,nightBoost:currentTrack==='riverfront'});
+  feedback.setVisuals({underglowColor:ug.color,flameColor:fl.color,nightBoost:shownTrack()==='riverfront'});
 }
 function renderShop() {
   const upEl=$('shop-upgrades');
@@ -439,21 +465,32 @@ if (dragHud) dragHud.resize();
 window.addEventListener('resize', () => { if (dragHud) dragHud.resize(); });
 
 // Environment and Mode settings
-let gameMode = 'drag'; // 'classic' | 'drag'
+let gameMode = 'drag'; // 'race' | 'drag'
 let currentTrack = 'ahmedabad';
 let raceState = 'WAITING'; // 'WAITING' | 'COUNTDOWN' | 'RACING' | 'FINISHED' | 'BLOWN' | 'TOTALED'
 
-gameMode=readSetting(storage,'coastMode','drag',['classic','drag']);
-currentTrack=readSetting(storage,'coastTrack','ahmedabad',['ahmedabad','riverfront','desert']);
+gameMode=readSetting(storage,'coastMode','drag',['classic','drag','city','race']);
+currentTrack=readSetting(storage,'coastTrack','ahmedabad',['city','ahmedabad','riverfront','desert']);
+// Saved settings from before: "city" was a mode, and "classic" (Cruise) is now Race.
+if(gameMode==='city') currentTrack='city';
+if(gameMode!=='drag') gameMode='race';
 
-const bestKey = () => `coastBest_${gameMode}_${currentTrack}`;
+const isCity = () => currentTrack==='city';
+// The City track uses the Ahmedabad sky and lighting.
+const shownTrack = () => isCity() ? 'ahmedabad' : currentTrack;
+const raceLength = () => isCity() ? route.length : (gameMode==='drag' ? DRAG_LEN : LEN);
+// Where distance d, `lateral` m right of centre, is in the world on the current track.
+const pose = (dist, lateral) => isCity() ? route.toWorld(dist, lateral)
+  : { x: curve(dist) + lateral, z: -dist, heading: -Math.atan((curve(dist + 2) - curve(dist)) / 2) };
+// Race keeps the old Cruise best-time keys.
+const bestKey = () => `coastBest_${gameMode==='race'?'classic':gameMode}_${currentTrack}`;
 const getBest = () => {
   const value=Number(readSetting(storage,bestKey(),'0'));
   return Number.isFinite(value) && value>0?value:0;
 };
 const updateBestDisplay = () => {
   const b = getBest();
-  $('best-time').textContent = 'Best: ' + (b ? b.toFixed(2) + ' s' : '--');
+  $('best-time').textContent = 'Best: ' + (b ? b.toFixed(2) + ' s' : '--') + (isCity() ? ' · ' + (route.length/1000).toFixed(1) + ' km, ' + route.turns.length + ' turns' : '');
 };
 
 function setMode(mode) {
@@ -470,7 +507,7 @@ function setMode(mode) {
   $('btn-nos').style.display = isDrag ? 'block' : 'none';
   $('btn-stage').style.display = 'none';
   $('btn-brake').style.display = isDrag ? 'block' : 'none';
-  $('difficulty-section').hidden=!isDrag;
+  $('difficulty-section').hidden=false;
   showProgress();
 
   if (isDrag) {
@@ -489,18 +526,25 @@ function switchTrack(trackId) {
   currentTrack = trackId;
   try { localStorage.setItem('coastTrack', trackId); } catch(e){}
   document.querySelectorAll('#tracks button').forEach(b => b.classList.toggle('active', b.dataset.track === trackId));
-  applyTrack(trackId, { sun, look, roadMat, seaMesh: sea, cliffMesh, gulls, trafficManager });
+  const city=isCity(), shown=shownTrack();
+  trafficManager.setVisible(false);cityTraffic.setVisible(false);
+  traffic=city?cityTraffic:trafficManager;
+  $('city-credit').hidden=$('city-street').hidden=!city;
+  $('turn-cue').hidden=true;
+  document.body.classList.toggle('city',city);
+  applyTrack(shown, { sun, look, roadMat, seaMesh: sea, cliffMesh, gulls, trafficManager });
   if(quality==='low') look.o.bloom=0;
-  const isDusk=trackId==='riverfront';
+  const isDusk=shown==='riverfront';
   scene.environmentIntensity=isDusk?0.45:1;
-  look.o.flare=isDusk?0:(trackId==='desert'?0.5:0.7);
+  look.o.flare=isDusk?0:(shown==='desert'?0.5:0.7);
   sun.visible=!isDusk;
   applyCarVisuals();
-  coast.visible=trackId==='sunset';
-  scenery.select(trackId);
-  ahmedabad.select(trackId);
-  riverfront.select(trackId);
-  look.u.uHeat.value=trackId==='desert'?1:0;
+  coast.visible=shown==='sunset';
+  straight.visible=!city;cityRoad.visible=city;
+  scenery.select(shown);
+  ahmedabad.select(city?'city':shown);
+  riverfront.select(shown);
+  look.u.uHeat.value=shown==='desert'?1:0;
   look.prev=null;
   mirrorRefresh=6;ren.shadowMap.needsUpdate=true;
   updateBestDisplay();
@@ -515,12 +559,12 @@ function applyQuality(q) {
   ratio=targetRatio;ren.setPixelRatio(ratio);fit();
   look.o.ao=q==='low'?0:q==='med'?0.65:1;
   look.o.steps=q==='low'?6:q==='med'?8:12;
-  const trackCfg=getTrackConfig(currentTrack);
+  const trackCfg=getTrackConfig(shownTrack());
   look.o.bloom=q==='low'?0:trackCfg.lighting.bloom;
 }
 document.querySelectorAll('#quality-options button').forEach(b=>b.onclick=()=>applyQuality(b.dataset.quality));
 applyQuality(quality);
-document.querySelectorAll('#modes button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => {setMode(b.dataset.mode);switchTrack(currentTrack);});
 document.querySelectorAll('#tracks button').forEach(b => b.onclick = () => switchTrack(b.dataset.track));
 setMode(gameMode);
 switchTrack(currentTrack);
@@ -560,7 +604,7 @@ function sound(){
 const keys={};
 const controlKey=key=>({w:'ArrowUp',a:'ArrowLeft',s:'ArrowDown',d:'ArrowRight'}[key.toLowerCase()] || key);
 addEventListener('keydown',e=>{
-  if(!started || paused || raceState==='RESULTS' || gameMode==='classic' && !racing) return;
+  if(!started || paused || raceState==='RESULTS' || gameMode!=='drag' && !racing) return;
   const key=controlKey(e.key);
   if(e.key==='Enter' && raceState==='COUNTDOWN') {
     e.preventDefault();falseStart=true;return;
@@ -620,8 +664,15 @@ let d=0,off=0,v=0,t=0,racing=false,started=false,clock=0,lean=0,pitch=0,frames=0
 let previousSpeed=0,shiftPulse=0,impact=0,mirrorClock=0,lastSharp=null,lastFov=0,cruiseSteer=0,cruiseLatVel=0;
 let greenLeft=0,shadowClock=0,hudClock=0,audioClock=0,lastRender=0,contextLost=false;
 const shiftRatings=new Set(['EARLY','GOOD','PERFECT','LATE']);
-const trafficHit=(dist,x)=>trafficManager.occupied(dist,x);
-const trafficAhead=(dist,x,speed)=>trafficManager.ahead(dist,x,speed);
+const trafficHit=(dist,x)=>traffic.occupied(dist,x);
+const trafficAhead=(dist,x,speed)=>traffic.ahead(dist,x,speed);
+// Rivals brake for City turns. In Race mode they also top out near the player's 58 m/s.
+const RIVAL_PACE={easy:.88,normal:.94,hard:.99};
+function raceOptions() {
+  const pace=RIVAL_PACE[difficulty]??RIVAL_PACE.normal, city=isCity(), capped=gameMode==='race';
+  const speedLimit=city||capped ? dist=>Math.min(capped?58*pace:Infinity, city?corners.limitAt(dist)*pace:Infinity) : null;
+  return {length:raceLength(),speedLimit,keepLeft:city};
+}
 const telemetry={previousDistance:0,distance:0,x:0,speed:0,nos:100,shift:null};
 function openMenu() {
   const rs=$('race-strip');if(rs)rs.style.display='none';
@@ -630,7 +681,7 @@ function openMenu() {
   paused=false;document.body.classList.remove('playing','paused');
   $('pause-panel').hidden=true;syncAudio();
   for(const key in keys) keys[key]=false;
-  trafficManager.setVisible(false);
+  traffic.setVisible(false);$('turn-cue').hidden=true;
   grid.visible(false);results.reset();$('start-lights').hidden=true;
   $('countdown-banner').style.display='none';
   $('btn-stage').style.display='none';
@@ -642,7 +693,7 @@ function openMenu() {
   setMode(gameMode);
 }
 function pauseRace(reason='Race paused by you.') {
-  if(!started || paused || raceState==='RESULTS' || gameMode==='classic' && !racing) return;
+  if(!started || paused || raceState==='RESULTS' || gameMode!=='drag' && !racing) return;
   paused=true;
   for(const k in keys) keys[k]=false;
   document.querySelectorAll('#pad .pressed').forEach(b=>b.classList.remove('pressed'));
@@ -681,13 +732,109 @@ function shiftUp() {
   return rating;
 }
 
+// Throttle, brake and steering shared by Cruise and City.
+function cruiseDrive(dt, steerInput, grass) {
+  const steerRate = steerInput !== 0 ? 7.5 : 10.5;
+  cruiseSteer += (steerInput - cruiseSteer) * (1 - Math.exp(-dt * steerRate));
+
+  // Progressive torque curve + quadratic aero drag + off-road rolling resistance
+  const aero = 0.0018 * v * v;
+  const offRoadDrag = grass ? 7.5 + v * 0.45 : 0;
+  const speedFactor = Math.max(0.38, 1 - v / 74);
+  if (keys.ArrowUp) {
+    v += (25 * speedFactor - aero - offRoadDrag) * dt;
+  } else if (keys.ArrowDown) {
+    v -= (42 + aero * 1.6 + offRoadDrag) * dt;
+  } else {
+    v -= (4.8 + aero * 2.0 + offRoadDrag) * dt;
+  }
+  v = Math.max(0, Math.min(v, 58));
+
+  // Speed-sensitive lateral grip & curve drift
+  const grip = grass ? 0.52 : 1.0;
+  const speedTurn = Math.min(1, v / 14) * (1 - Math.max(0, v - 36) / 90);
+  const targetLatVel = cruiseSteer * 11.8 * speedTurn * grip;
+  cruiseLatVel += (targetLatVel - cruiseLatVel) * (1 - Math.exp(-dt * (grass ? 5.5 : 9.0)));
+  off += cruiseLatVel * dt;
+  off = Math.max(-HALF - 1.5, Math.min(HALF + 1.5, off));
+}
+
+// A point `lat` m right of and `back` m behind the car, on whichever road is showing.
+function around(lat, back) {
+  return pose(d - back, off + lat);
+}
+// The same two directions as a velocity.
+function drift(lat, back) {
+  const h = isCity() ? route.toWorld(d).heading : 0, c = Math.cos(h), s = Math.sin(h);
+  return { x: c * lat + s * back, z: -s * lat + c * back };
+}
+
+// City track: a turn taken too fast pushes the car wide, and the barriers hold it on the road.
+// Takes and returns the lateral position and speed.
+let wallContact = false;
+function cityLimits(dt, lateral, speed) {
+  const wide = corners.push(dt, d, speed);
+  if (wide) { lateral += wide.drift; speed = Math.max(wide.vc, speed - wide.scrub); }
+  const limit = HALF - .8;
+  if (Math.abs(lateral) <= limit) {
+    if (Math.abs(lateral) < limit - .15) wallContact = false;
+    return { lateral, speed };
+  }
+  const side = Math.sign(lateral);
+  lateral = side * limit;
+  if (!wallContact && (side * cruiseLatVel > 2 || wide)) {
+    // A real hit: bounce off the barrier and lose speed.
+    cruiseLatVel = -side * Math.max(1.5, Math.abs(cruiseLatVel) * .35);
+    speed = Math.max(Math.min(speed, 4), speed * .86);
+    impact = Math.max(impact, .24);
+    shake = Math.max(shake, .26);
+    const p = pose(d, lateral + side * .9), w = drift(-side * 2.2, speed * .3);
+    feedback.emit('spark', p.x, .4, p.z, w.x, 1.4, w.z, 16);
+    if (dragAudio) dragAudio.playTireSkid();
+  } else {
+    // Scraping along it.
+    if (side * cruiseLatVel > 0) cruiseLatVel = 0;
+    speed = Math.max(Math.min(speed, 4), speed - (6 + (wide ? (speed - wide.vc) * 1.5 : 0)) * dt);
+  }
+  wallContact = true;
+  return { lateral, speed };
+}
+
+// Street name and turn warning on the City track.
+function cityHud() {
+  const street = streets.findLast(st => st.s <= d) || streets[0];
+  const label = street.name + ' · ' + street.gu;
+  if ($('city-street').textContent !== label) $('city-street').textContent = label;
+  const cue = $('turn-cue'), next = racing && corners.warning(d, v);
+  cue.hidden = !next;
+  if (!next) return;
+  const text = (next.dir > 0 ? '↱ Right' : '↰ Left') + (next.distance ? ' in ' + Math.round(next.distance / 10) * 10 + ' m' : ' now') +
+    ' · ' + next.kmh + ' km/h' + (next.brake ? ' · BRAKE' : '');
+  if (cue.textContent !== text) cue.textContent = text;
+  cue.classList.toggle('brake', next.brake);
+}
+
+function engineSound() {
+  if (!au) return;
+  const gear = Math.min(4, v / 11.5 | 0);
+  const rpm = 1100 + 4200 * (v / 11.5 - gear * .75) / 1.75 + (gear ? 0 : 300);
+  const f = rpm / 60 * 2;
+  for (const [o, k] of oscs) o.frequency.value = f * k;
+  filt.frequency.value = keys.ArrowUp ? 1600 : 450;
+  eg.gain.value = racing ? (keys.ArrowUp ? .09 : .05) : 0;
+  wg.gain.value = (v / 55) ** 2 * .5;
+  surf.gain.value = racing ? .04 + .09 * Math.max(0, Math.sin(clock * .8)) : 0;
+}
+
 $('go').onclick=()=>{
   sound();
   d=0;off=0;v=0;t=0;
   previousSpeed=0;impact=shiftPulse=0;cruiseSteer=cruiseLatVel=0;fovBoost=shake=nearMissPopTimer=0;
+  wallContact=false;
   greenLeft=0;
   const pop=$('near-miss-pop');if(pop)pop.classList.remove('show');
   started=true;
+  document.body.classList.toggle('dragging',gameMode==='drag');
   paused=false;document.body.classList.add('playing');document.body.classList.remove('paused');
   syncAudio();frameClock.reset(performance.now());lastLight='';
   results.reset();falseStart=false;
@@ -700,15 +847,16 @@ $('go').onclick=()=>{
     racing = false;
     raceState = 'COUNTDOWN';
     powertrain.reset();
-    race.reset(difficulty,startLane);grid.visible(true);
+    race.reset(difficulty,startLane,raceOptions());grid.visible(true);
     lanes.reset(startLane);
     off = lanes.xOffset; lean = 0;
-    car.position.set(curve(0) + off, 0, 0);
+    const startAt = pose(0, off);
+    car.position.set(startAt.x, 0, startAt.z);
     cam.fov = 65; lastFov = 65; cam.updateProjectionMatrix();
     countdown.reset();
-    trafficManager.reset();
-    trafficManager.setVisible(true);
-    trafficManager.update(0,curve);
+    traffic.reset();
+    traffic.setVisible(true);
+    traffic.update(0,curve);
     countdown.onBeep = freq => { if (dragAudio) dragAudio.playBeep(freq); };
     showLights(startingLights(countdown.timeLeft, false));
     $('countdown-banner').textContent = countdown.getCountDisplay();
@@ -718,22 +866,27 @@ $('go').onclick=()=>{
     $('btn-stage').style.display = 'block';
   } else {
     grid.visible(true);
-    race.reset(difficulty, startLane);
+    race.reset(difficulty, startLane, raceOptions());
     race.start('GOOD', false);
     racing = true;
     raceState = 'RACING';
-    off = 0; lean = 0;
-    car.position.set(curve(0), 0, 0);
+    off = GRID_OFFSETS[startLane]; lean = 0;
+    const startAt = pose(0, off);
+    car.position.set(startAt.x, 0, startAt.z);
     cam.fov = 65; lastFov = 65; cam.updateProjectionMatrix();
-    const showCruiseTraffic = currentTrack === 'ahmedabad' || currentTrack === 'riverfront';
-    trafficManager.reset();
-    trafficManager.setVisible(showCruiseTraffic);
-    if (showCruiseTraffic) trafficManager.update(0, curve);
+    const showTraffic = isCity() || currentTrack === 'ahmedabad' || currentTrack === 'riverfront';
+    traffic.reset();
+    traffic.setVisible(showTraffic);
+    if (showTraffic) traffic.update(0, curve);
     $('countdown-banner').style.display = 'none';
   }
 };
 
 const frameClock=createFrameClock(performance.now());
+// Add ?stats=1 to the address to see frame rate and draw calls per frame.
+const statsBox=new URLSearchParams(location.search).has('stats')?document.body.appendChild(document.createElement('div')):null;
+let statFrames=0,statTime=0;
+if(statsBox){ren.info.autoReset=false;statsBox.id='stats';}
 const nosButton=$('btn-nos');
 const hudRate=mobile?1/24:1/30;
 function loop(now){
@@ -754,7 +907,7 @@ function loop(now){
   }
 
   if (gameMode === 'drag') {
-    const targetDistance=DRAG_LEN;
+    const targetDistance=raceLength();
     if(raceState==='COUNTDOWN') {
       countdown.update(dt);
       powertrain.update(dt,!!keys.ArrowUp,true,false);
@@ -774,7 +927,7 @@ function loop(now){
       }
     } else if(raceState==='RACING' || raceState==='FINISHING') {
       const oldD=d,oldX=lanes.xOffset;
-      trafficManager.update(dt,curve);
+      traffic.update(dt,curve);
       if(raceState==='RACING') {
         const throttle=!!keys.ArrowUp && !keys.ArrowDown;
         const launched=race.tryLaunch(throttle,powertrain);
@@ -794,7 +947,11 @@ function loop(now){
         lanes.prevX = lanes.xOffset;
         lanes.xOffset += cruiseLatVel * dt;
         const maxDragOff = HALF - 0.9;
-        if (Math.abs(lanes.xOffset) > maxDragOff) {
+        if (isCity()) {
+          const held = cityLimits(dt, lanes.xOffset, v);
+          lanes.xOffset = held.lateral;
+          v = powertrain.speed = held.speed;
+        } else if (Math.abs(lanes.xOffset) > maxDragOff) {
           const side = Math.sign(lanes.xOffset);
           lanes.xOffset = side * maxDragOff;
           cruiseLatVel = -side * Math.max(1.5, Math.abs(cruiseLatVel) * 0.35);
@@ -807,7 +964,7 @@ function loop(now){
         const targetYaw = Math.max(-0.14, Math.min(0.14, -cruiseLatVel * 0.011));
         lanes.roll += (targetRoll - lanes.roll) * tiltFactor;
         lanes.yaw += (targetYaw - lanes.yaw) * tiltFactor;
-        const hit=race.launched && (trafficManager.hitAt(oldD,d,oldX,lanes.xOffset) ||
+        const hit=race.launched && (traffic.hitAt(oldD,d,oldX,lanes.xOffset) ||
           race.hitOpponent(oldD,d,oldX,lanes.xOffset,dt));
         if(hit || powertrain.isBlown) {
           impact=.65;shake=Math.max(shake,.6);race.failPlayer(hit?'Collision':'Engine failure');
@@ -818,7 +975,7 @@ function loop(now){
           feedback.emit('spark',car.position.x,.55,car.position.z,0,2,5,70);
           feedback.emit('debris',car.position.x,.55,car.position.z,0,2,4,25);
         } else if(race.launched) {
-          const nm=trafficManager.checkNearMiss(oldD,d,lanes.xOffset,v);
+          const nm=traffic.checkNearMiss(oldD,d,lanes.xOffset,v);
           if(nm) {
             const ev=race.recordNearMiss(powertrain);
             if(ev) {
@@ -835,9 +992,9 @@ function loop(now){
       telemetry.previousDistance=oldD;telemetry.distance=d;telemetry.x=lanes.xOffset;
       telemetry.speed=v;telemetry.nos=powertrain.nosRemaining;
       telemetry.shift=shiftRatings.has(powertrain.shiftRating)?powertrain.shiftRating:null;
-      race.advance(dt,telemetry,trafficHit,trafficAhead,(d,x,v)=>trafficManager.laneClear(d,x,v));
+      race.advance(dt,telemetry,trafficHit,trafficAhead,(d,x,v)=>traffic.laneClear(d,x,v));
       if(race.player.status==='finished' && raceState==='RACING') {
-        raceState='FINISHING';racing=false;d=DRAG_LEN;v=0;
+        raceState='FINISHING';racing=false;d=targetDistance;v=0;
         $('countdown-banner').textContent='Waiting for racers…';
         $('countdown-banner').style.display='block';
         const best=getBest();
@@ -860,7 +1017,7 @@ function loop(now){
     off=lanes.xOffset;
     lean=lanes.roll;
     if(started && ['COUNTDOWN','RACING','FINISHING','RESULTS'].includes(raceState)) {
-      grid.update(race,curve,startingLights(countdown.timeLeft,raceState!=='COUNTDOWN'),dt);
+      grid.update(race,pose,startingLights(countdown.timeLeft,raceState!=='COUNTDOWN'),dt);
     }
     // Render Drag HUD
     if (dragHud && hudClock>=hudRate) {
@@ -893,6 +1050,7 @@ function loop(now){
       }
     }
     $('time').textContent = t.toFixed(1) + ' s';
+    if (isCity()) cityHud();
 
     // Engine Audio Modulation
     if (au && updateAudio) {
@@ -910,43 +1068,24 @@ function loop(now){
       surf.gain.value = audible?.03 + .06 * Math.max(0, Math.sin(clock * .8)):0;
     }
   } else {
-    // === CLASSIC CRUISE MODE ===
+    // === RACE MODE ===
     const steerInput = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
-    const grass = Math.abs(off) > HALF - 1;
+    const city = isCity();
+    const grass = !city && Math.abs(off) > HALF - 1;
 
     if (racing) {
       t += dt;
-      // Progressive steering inertia & natural self-centering
-      const steerRate = steerInput !== 0 ? 7.5 : 10.5;
-      cruiseSteer += (steerInput - cruiseSteer) * (1 - Math.exp(-dt * steerRate));
-
-      // Progressive torque curve + quadratic aero drag + off-road rolling resistance
-      const aero = 0.0018 * v * v;
-      const offRoadDrag = grass ? 7.5 + v * 0.45 : 0;
-      const speedFactor = Math.max(0.38, 1 - v / 74);
-      if (keys.ArrowUp) {
-        v += (25 * speedFactor - aero - offRoadDrag) * dt;
-      } else if (keys.ArrowDown) {
-        v -= (42 + aero * 1.6 + offRoadDrag) * dt;
-      } else {
-        v -= (4.8 + aero * 2.0 + offRoadDrag) * dt;
-      }
-      v = Math.max(0, Math.min(v, 58));
-
-      // Speed-sensitive lateral grip & curve drift
-      const grip = grass ? 0.52 : 1.0;
-      const speedTurn = Math.min(1, v / 14) * (1 - Math.max(0, v - 36) / 90);
-      const targetLatVel = cruiseSteer * 11.8 * speedTurn * grip;
-      cruiseLatVel += (targetLatVel - cruiseLatVel) * (1 - Math.exp(-dt * (grass ? 5.5 : 9.0)));
-      off += cruiseLatVel * dt;
-      off = Math.max(-HALF - 1.5, Math.min(HALF + 1.5, off));
+      cruiseDrive(dt, steerInput, grass);
 
       // Subtle off-road shoulder rumble
       if (grass && v > 8) {
         shake = Math.max(shake, Math.min(0.14, v / 350));
       }
 
-      if (Math.abs(off) > HALF + 1.3) {
+      if (city) {
+        const held = cityLimits(dt, off, v);
+        off = held.lateral; v = held.speed;
+      } else if (Math.abs(off) > HALF + 1.3) {
         if (Math.abs(cruiseLatVel) > 6.5 && v > 22) {
           impact = 0.55;
           feedback.emit('spark', curve(d) + off, 0.4, -d, 0, 2, v * 0.3, 32);
@@ -972,16 +1111,17 @@ function loop(now){
       }
       const oldCruiseD = d;
       d += v * dt;
-      if (currentTrack === 'ahmedabad' || currentTrack === 'riverfront') {
-        trafficManager.update(dt, curve);
-        const bump = trafficManager.hitAt(oldCruiseD, d, off, off);
+      if (city || currentTrack === 'ahmedabad' || currentTrack === 'riverfront') {
+        traffic.update(dt, curve);
+        const bump = traffic.hitAt(oldCruiseD, d, off, off);
         if (bump) {
           v = Math.max(4, v * 0.55);
           const push = off >= 0 ? -1 : 1;
           cruiseLatVel = push * 4.5;
           impact = Math.max(impact, 0.35);
           shake = Math.max(shake, 0.38);
-          feedback.emit('spark', curve(d) + off, 0.5, -d, push * 2, 1.8, v * 0.3, 20);
+          const p = around(0, 0), w = drift(push * 2, v * 0.3);
+          feedback.emit('spark', p.x, 0.5, p.z, w.x, 1.8, w.z, 20);
           if (dragAudio) dragAudio.playTireSkid();
         }
       }
@@ -991,10 +1131,10 @@ function loop(now){
       telemetry.speed = v;
       telemetry.nos = 100;
       telemetry.shift = null;
-      race.advance(dt, telemetry, trafficHit, trafficAhead, (dist, lx, lv) => trafficManager.laneClear(dist, lx, lv));
-      grid.update(race, curve, { phase: 'GREEN', lit: [false, false, false, true] }, dt);
+      race.advance(dt, telemetry, trafficHit, trafficAhead, (dist, lx, lv) => traffic.laneClear(dist, lx, lv));
+      grid.update(race, pose, { phase: 'GREEN', lit: [false, false, false, true] }, dt);
 
-      if (racing && d >= LEN) {
+      if (racing && d >= raceLength()) {
         racing=false;started=false;raceState='WAITING';
         const pos = race.standings().find(r => r.isPlayer)?.position || 1;
         d=off=v=cruiseSteer=cruiseLatVel=0;
@@ -1026,22 +1166,15 @@ function loop(now){
     const cruisePos = race.standings().find(r => r.isPlayer)?.position || 1;
     $('time').textContent = t.toFixed(1) + ' s · P' + cruisePos + '/4';
     $('speed').textContent = Math.round(v * 3.6) + ' km/h';
-    $('left').textContent = Math.max(0, Math.ceil(LEN - d)) + ' m to go';
+    $('left').textContent = Math.max(0, Math.ceil(raceLength() - d)) + ' m to go';
+    if (city) cityHud();
 
-    if (au && updateAudio) {
-      const gear = Math.min(4, v / 11.5 | 0);
-      const rpm = 1100 + 4200 * (v / 11.5 - gear * .75) / 1.75 + (gear ? 0 : 300);
-      const f = rpm / 60 * 2;
-      for (const [o, k] of oscs) o.frequency.value = f * k;
-      filt.frequency.value = keys.ArrowUp ? 1600 : 450;
-      eg.gain.value = racing ? (keys.ArrowUp ? .09 : .05) : 0;
-      wg.gain.value = (v / 55) ** 2 * .5;
-      surf.gain.value = racing ? .04 + .09 * Math.max(0, Math.sin(clock * .8)) : 0;
-    }
+    if (updateAudio) engineSound();
   }
 
   // Common vehicle physics and rendering
-  const x = curve(d) + off;
+  const city=isCity(), here=city?route.toWorld(d,off):null;
+  const x=city?here.x:curve(d)+off, z=city?here.z:-d;
   const nosActive=gameMode==='drag' && raceState==='RACING' && race.launched && !!keys.ArrowUp && !keys.ArrowDown && !!(keys[' '] || keys.Space) && powertrain.nosRemaining>0;
   if(nosButton.classList.contains('pressed')!==nosActive) nosButton.classList.toggle('pressed',nosActive);
   const acceleration=Math.max(-45,Math.min(45,(v-previousSpeed)/Math.max(dt,.001)));
@@ -1049,8 +1182,8 @@ function loop(now){
   pitch+=((acceleration*.00085+(nosActive?.009:0))-pitch)*(1-Math.exp(-dt*7));
   shiftPulse=Math.max(0,shiftPulse-dt);impact=Math.max(0,impact-dt);
   const compression=Math.max(-.025,Math.min(.025,-acceleration*.0005));
-  car.position.set(x, 0, -d);
-  car.rotation.y = -Math.atan((curve(d + 2) - curve(d)) / 2) + (gameMode === 'drag' ? lanes.yaw : Math.max(-0.14, Math.min(0.14, -cruiseLatVel * 0.011)));
+  car.position.set(x, 0, z);
+  car.rotation.y = (city ? here.heading : -Math.atan((curve(d + 2) - curve(d)) / 2)) + (gameMode === 'drag' ? lanes.yaw : Math.max(-0.14, Math.min(0.14, -cruiseLatVel * 0.011)));
   active.obj.rotation.set(-pitch, Math.PI, lean, 'YXZ');
   active.obj.position.y=compression;
   active.wheels.forEach(w => {
@@ -1061,21 +1194,22 @@ function loop(now){
   });
   active.tails.forEach((m, i) => m.emissiveIntensity = active.glow[i] * (keys.ArrowDown && v>0 ? 3 : 1));
   if(nosActive || shiftPulse>0) {
-    feedback.emit('nitro',x,.3,-d+2.7,0,0,v*.2,Math.ceil(dt*90));
+    const p=around(0,2.7), w=drift(0,v*.2);
+    feedback.emit('nitro',p.x,.3,p.z,w.x,0,w.z,Math.ceil(dt*90));
   }
   if(raceState==='COUNTDOWN' && powertrain.rpm>6500 || Math.abs(lean)>.035 && v>10) {
-    for(const s of [-.8,.8]) feedback.emit('smoke',x+s,.12,-d+1.3,0,.15,v*.25,2);
+    for(const s of [-.8,.8]) {const p=around(s,1.3), w=drift(0,v*.25);feedback.emit('smoke',p.x,.12,p.z,w.x,.15,w.z,2);}
   }
   feedback.update(dt,nosActive,shiftPulse,clock);
   scenery.update(clock);
   ahmedabad.update(clock, dt);
 
-  if (Math.abs(off) > HALF - 1 && v > 3) {
+  if (!city && Math.abs(off) > HALF - 1 && v > 3) {
     for (const s of [-0.8, 0.8]) spray.emit({x: x + s, y: 0, z: -d + 1.4}, {x: 0, y: 0, z: -v}, Math.min(1, v / 16));
   }
   spray.update(dt);
-  trails.update(car.position,nosActive,dt);
-  rain.uRain.value=currentTrack==='riverfront'&&quality!=='low'?1:0;
+  trails.update(car.position,nosActive,dt,city?here.heading:0);
+  rain.uRain.value=shownTrack()==='riverfront'&&quality!=='low'?1:0;
   rain.uTime.value=clock;
 
   nt.offset.set(clock * .35, clock * .2);
@@ -1100,16 +1234,18 @@ function loop(now){
   // Camera positioning
   if (!started) {
     const a = Math.sin(clock * .15) * .9 + .5;
-    cam.position.set(x + Math.sin(a) * 10, 2.2, -d + Math.cos(a) * 10);
-    cam.lookAt(x, .7, -d);
+    cam.position.set(x + Math.sin(a) * 10, 2.2, z + Math.cos(a) * 10);
+    cam.lookAt(x, .7, z);
     cam.fov = 45;
   } else {
     const baseCamY = gameMode === 'drag' ? 4.2 : 5;
     const baseCamZ = gameMode === 'drag' ? 9.2 : 10;
     const vibration=impact*.12+shake*.09;
-    cam.position.set(curve(d - 9) + off * .8 + Math.sin(clock * 23)*vibration,
-      baseCamY+Math.sin(clock*31)*vibration*.5, -d + baseCamZ);
-    cam.lookAt(curve(d + 8) + off * .6, 1, -d - 8);
+    // City: the camera sits on the route behind the car and looks ahead along it, so it turns with the road.
+    const eye = city ? route.toWorld(d - baseCamZ, off * .8) : { x: curve(d - 9) + off * .8, z: -d + baseCamZ };
+    const aim = city ? route.toWorld(d + 8, off * .6) : { x: curve(d + 8) + off * .6, z: -d - 8 };
+    cam.position.set(eye.x + Math.sin(clock * 23)*vibration, baseCamY+Math.sin(clock*31)*vibration*.5, eye.z);
+    cam.lookAt(aim.x, 1, aim.z);
     const targetFovBoost=Math.min(8,(v/90)*8)+(nosActive?6:0);
     fovBoost+=(targetFovBoost-fovBoost)*(1-Math.exp(-dt*7));
     cam.fov = 65 + fovBoost;
@@ -1128,6 +1264,14 @@ function loop(now){
   shadowClock+=dt;
   if(shadowClock>=(quality==='low'?0.38:(mobile?0.3:0.2))) {ren.shadowMap.needsUpdate=true;shadowClock=0;}
   look.render();
+  if (statsBox) {
+    statFrames++; statTime += raw;
+    if (statTime > .5) {
+      statsBox.textContent = Math.round(statFrames / statTime) + ' fps · ' + ren.info.render.calls + ' draw calls';
+      statFrames = statTime = 0;
+    }
+    ren.info.reset();
+  }
 
   if (started && clock > 2) {
     frames++;
@@ -1145,7 +1289,7 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 
-window.game = { look, car, powertrain, lanes, trafficManager };
+window.game = { look, car, powertrain, lanes, trafficManager, get traffic() { return traffic; }, get state() { return { d, off, v, raceState }; }, race };
 await loadStage('Finishing lighting…');
 mirror.update(true);
 mirrorRefresh=0;

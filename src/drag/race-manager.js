@@ -16,8 +16,13 @@ export function sweptOverlap(x0,x1,z0,z1,halfX=1.75,halfZ=3.7) {
 
 export function createRaceManager({length=FINISH,random=Math.random}={}) {
   let opponents=[],player,elapsed=0,simTime=0,accumulator=0,penalty=0,launched=false,comboTimer=0;
+  const defaultLength=length;
+  let speedLimit=null,keepLeft=false;
   return {
-    reset(difficulty='normal',startLane=0) {
+    // options: this race's length, a speed limit for rivals by distance, and whether they hold the left lanes.
+    reset(difficulty='normal',startLane=0,options={}) {
+      length=options.length??defaultLength;
+      speedLimit=options.speedLimit??null;keepLeft=!!options.keepLeft;
       startLane=Number.isInteger(startLane) && startLane>=0 && startLane<4?startLane:0;
       const lanes=[0,1,2,3].filter(i=>i!==startLane);
       opponents=DRIVERS.map((d,i)=>Object.assign(createAiRacer(d,difficulty,random),{x:GRID_OFFSETS[lanes[i]],lane:lanes[i]}));
@@ -49,22 +54,25 @@ export function createRaceManager({length=FINISH,random=Math.random}={}) {
           const ai=opponents[i];
           if(ai.status!=='racing') continue;
           let blocked=!!trafficAhead?.(ai.distance,ai.x,ai.p.speed);
-          if(blocked && Math.abs(ai.x-GRID_OFFSETS[ai.lane])<.05) {
-            for(const lane of [ai.lane-1,ai.lane+1]) {
-              if(lane<0 || lane>=GRID_OFFSETS.length) continue;
+          // On a two-way road rivals keep to their own side, and get back to it as soon as they can.
+          const away=keepLeft && ai.lane>1;
+          const near=(x,behind,ahead)=>[player,...opponents].some(o=>o!==ai && o.status==='racing' &&
+            Math.abs(o.x-x)<2 && o.distance-ai.distance>-behind && o.distance-ai.distance<ahead);
+          if((blocked || away) && Math.abs(ai.x-GRID_OFFSETS[ai.lane])<.05) {
+            for(const lane of away?[ai.lane-1]:[ai.lane-1,ai.lane+1]) {
+              if(lane<0 || lane>=GRID_OFFSETS.length || keepLeft && lane>1 && !away) continue;
               const x=GRID_OFFSETS[lane];
-              const occupied=opponents.some(o=>o!==ai && o.status==='racing' &&
-                Math.abs(o.x-x)<2 && Math.abs(o.distance-ai.distance)<20);
-              if(occupied || Math.abs(player.x-x)<2 && Math.abs(player.distance-ai.distance)<20 ||
-                trafficAhead?.(ai.distance,x,ai.p.speed) || trafficHit?.(ai.distance,x) ||
-                trafficLaneClear && !trafficLaneClear(ai.distance,x,ai.p.speed)) continue;
+              if(near(x,away?8:20,away?8:20) || trafficAhead?.(ai.distance,x,ai.p.speed) || trafficHit?.(ai.distance,x) ||
+                !away && trafficLaneClear && !trafficLaneClear(ai.distance,x,ai.p.speed)) continue;
               ai.lane=lane;break;
             }
           }
           const target=GRID_OFFSETS[ai.lane];
           ai.x+=Math.max(-step*5,Math.min(step*5,target-ai.x));
           blocked=!!trafficAhead?.(ai.distance,ai.x,ai.p.speed);
-          ai.step(step,simTime,length,blocked);
+          // Still over there with someone alongside: drop in behind them.
+          const crowded=keepLeft && ai.lane>1 && near(GRID_OFFSETS[ai.lane-1],4,8);
+          ai.step(step,simTime,length,blocked||crowded,speedLimit);
           if(ai.status==='racing' && trafficHit?.(ai.distance,ai.x,step)) ai.status='failed';
         }
         accumulator-=step;

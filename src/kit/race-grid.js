@@ -46,12 +46,15 @@ export function createGridVisuals(scene) {
   });
   return {
     visible(value){group.visible=value;},
-    update(race,curve,stage,dt) {
-      gantry.position.set(curve(12),0,-12);
+    // pose(d, lateral) gives {x, z, heading} on whichever road is showing.
+    update(race,pose,stage,dt) {
+      const start=pose(12,0);
+      gantry.position.set(start.x,0,start.z);gantry.rotation.y=start.heading;
       cars.forEach((c,i)=>{
         const a=race.opponents[i],d=a.distance;
-        c.position.set(curve(d)+a.x,0,-d);
-        c.rotation.y=-Math.atan((curve(d+2)-curve(d))/2);
+        const p=pose(d,a.x);
+        c.position.set(p.x,0,p.z);
+        c.rotation.y=p.heading;
         if(a.status==='racing') for(const w of c.userData.wheels) w.rotation.x+=a.p.speed*dt/.34;
       });
       lights.forEach((m,i)=>m.emissiveIntensity=stage.lit[i]?3:.03);

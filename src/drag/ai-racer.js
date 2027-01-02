@@ -1,4 +1,4 @@
-import {createPowertrain} from './powertrain.js';
+import {createPowertrain,GEAR_LIMITS_MS} from './powertrain.js';
 import {difficultyConfig} from './opponents.js';
 
 export function applyLaunch(powertrain,rating) {
@@ -17,17 +17,22 @@ export function createAiRacer(driver,difficulty,random=Math.random) {
   let shiftTarget=driver.shift, launched=false, nosTime=0;
   return {
     driver,p,reaction,launch, distance:0,finishTime:null,status:'racing',maxSpeed:0,bestShift:null,nosUsed:0,
-    step(dt,elapsed,length,trafficAhead=false) {
+    step(dt,elapsed,length,trafficAhead=false,speedLimit=null) {
       if(this.status!=='racing' || elapsed<reaction) return;
       if(!launched) {applyLaunch(p,launch);launched=true;}
-      if(p.gear<6 && p.clutchTimer<=0 && p.rpm>=shiftTarget) {
+      // Held at a speed limit, a rival must not sit on the rev limiter waiting for a late shift point.
+      if(p.gear<6 && p.clutchTimer<=0 && (p.rpm>=shiftTarget || speedLimit && p.rpm>=7800)) {
         const rating=p.shiftUp();
         if(rating==='PERFECT' || !this.bestShift || (rating==='GOOD' && this.bestShift!=='PERFECT')) this.bestShift=rating;
         shiftTarget=driver.shift+(random()-.5)*2*(driver.variance+skill.shiftError);
       }
-      const nos=p.gear>=driver.nosAt && p.speed>25 && nosTime<driver.nosSeconds*skill.nosScale;
+      const max=speedLimit?speedLimit(this.distance):Infinity;
+      // Change down after a corner so the engine pulls again.
+      if(speedLimit && p.gear>1 && p.clutchTimer<=0 && p.speed<GEAR_LIMITS_MS[p.gear-1]*.7) p.shiftDown();
+      const nos=p.gear>=driver.nosAt && p.speed>25 && p.speed<max-5 && nosTime<driver.nosSeconds*skill.nosScale;
       const before=p.nosRemaining;
-      p.update(dt,!trafficAhead,false,nos,trafficAhead);
+      p.update(dt,!trafficAhead && p.speed<max,false,nos,trafficAhead);
+      if(p.speed>max) p.speed=Math.max(max,p.speed-30*dt);
       if(p.nosRemaining<before) nosTime+=dt;
       this.nosUsed=100-p.nosRemaining;
       const old=this.distance;

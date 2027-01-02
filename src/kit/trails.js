@@ -13,16 +13,18 @@ export function createTrails(scene, n = 14) {
     return { dx, pos, col, geo, mesh, pts: [] };
   });
   let power = 0;
-  return { update(p, on, dt) {
+  return { update(p, on, dt, heading = 0) {
+    const rx = Math.cos(heading), rz = -Math.sin(heading); // the car's right; behind is (-rz, rx)
     power += ((on ? 1 : 0) - power) * Math.min(1, dt * 6);
     for (const s of sides) {
       s.mesh.visible = power > 0.02;
-      if (s.pts[0] && Math.abs(s.pts[0][1] - p.z - 2.2) > 8) s.pts.length = 0; // restart or teleport
-      s.pts.unshift([p.x + s.dx, p.z + 2.2]);
+      const tail = [p.x - rz * 2.2 + rx * s.dx, p.z + rx * 2.2 + rz * s.dx];
+      if (s.pts[0] && Math.hypot(s.pts[0][0] - tail[0], s.pts[0][1] - tail[1]) > 8) s.pts.length = 0; // restart or teleport
+      s.pts.unshift(tail);
       if (s.pts.length > n) s.pts.pop();
       for (let i = 0; i < n; i++) {
         const [x, z] = s.pts[Math.min(i, s.pts.length - 1)], f = (1 - i / (n - 1)) ** 2 * power;
-        s.pos.set([x - 0.09, 0.66, z, x + 0.09, 0.66, z], i * 6);
+        s.pos.set([x - 0.09 * rx, 0.66, z - 0.09 * rz, x + 0.09 * rx, 0.66, z + 0.09 * rz], i * 6);
         s.col.set([2.4 * f, 0.8 * f, 0.15 * f, 2.4 * f, 0.8 * f, 0.15 * f], i * 6);
       }
       s.geo.attributes.position.needsUpdate = s.geo.attributes.color.needsUpdate = true;
